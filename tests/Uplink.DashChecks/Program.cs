@@ -317,9 +317,9 @@ foreach (DashDefinition d in library.All)
 	// Cold: two tries.
 	(int Tries, double Caught, double High) Begin(EngineSim m, EngineSpec sp, double secs) { int n = 0; bool was = false; double at = -1, high = 0; for (double t = 0; t < secs; t += .05) { m.Step(on, sp, .05); if (m.Cranking && !was) n++; if (was && !m.Cranking) at = t; was = m.Cranking; high = Math.Max(high, m.Rpm); } return (n, at, high); }
 	var cold = new EngineSim(); var began = Begin(cold, spec, 24);
-	Check(began.Tries == 2 && began.Caught is > 7 and < 10 && began.High < spec.Idle * 1.55, $"a cold diesel takes two tries, and catches after {began.Caught:0.0} s"); Near(cold.Rpm, spec.Idle, 15, "then settles");
-	for (double t = 0; t < 60; t += .05) cold.Step(DashReadings.None, spec, .05); Check(Begin(cold, spec, 10).Tries == 1, "a minute later it's still warm: one try");
-	for (double t = 0; t < 700; t += .5) cold.Step(DashReadings.None, spec, .5); Check(Begin(cold, spec, 12).Tries == 2, "after a long rest, two again");
+	Check(began.Tries == 1 && began.Caught is > 2 and < 2.5 && began.High < spec.Idle * 1.55, $"a cold diesel goes straight to the crank that fires over, after {began.Caught:0.0} s"); Near(cold.Rpm, spec.Idle, 15, "then settles");
+	for (double t = 0; t < 60; t += .05) cold.Step(DashReadings.None, spec, .05); Check(Begin(cold, spec, 10).Caught < 1.8, "a minute later it's still warm: a short crank");
+	for (double t = 0; t < 700; t += .5) cold.Step(DashReadings.None, spec, .5); Check(Begin(cold, spec, 12).Caught > 2, "after a long rest, a cold one again");
 	var frozen = Begin(new EngineSim { Starts = "freezing" }, spec, 40); Check(frozen.Tries == 2 && frozen.Caught is > 25 and < 26, $"below freezing it takes as long as the real one: {frozen.Caught:0.0} s");
 	Check(Begin(new EngineSim(), library.Find("seventies-pickup").Engine, 10).Tries == 1, "a petrol V8 catches on the first");
 	var hurry = new EngineSim(); hurry.Step(on, spec, .05); hurry.Step(on with { Speed = 5 }, spec, .05); Check(!hurry.Cranking, "driving off ends the starting");

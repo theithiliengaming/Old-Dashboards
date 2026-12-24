@@ -21,7 +21,7 @@ public sealed class EngineSim
 	public bool Cranking { get; private set; }
 	/// <summary>A cold engine hammering just after it fires, 0 to 1.</summary>
 	public double Rough { get; private set; }
-	/// <summary>cold (two tries after a long rest), freezing (the same at its real length), once, always (two tries every time) or off.</summary>
+	/// <summary>cold (rough after a long rest), freezing (then with a first try that dies), once (always warm), always (rough every time) or off.</summary>
 	public string Starts { get; set; } = "cold";
 	/// <summary>Seconds into starting, or below zero when it isn't.</summary>
 	private double _starting = -1, _off = StartUp.CoolsAfter;

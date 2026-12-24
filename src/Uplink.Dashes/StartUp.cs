@@ -9,9 +9,9 @@ public enum StartKind { Warm, Cold, Freezing }
 public readonly record struct Starting(bool Cranking, double Rpm, double Load, double Rough);
 
 /// <summary>
-/// How an engine comes to life, second by second. Warm, one turn of the starter and it catches. A cold diesel cranks, coughs
-/// and dies, rests while the glow plugs heat, then fires over on the second try and hammers until it smooths out. The shape
-/// was measured from a 7.3L starting below freezing; Cold is the same with the waiting cut short.
+/// How an engine comes to life, second by second. Warm, one turn of the starter and it catches. A cold diesel cranks
+/// slowly, coughs, fires over and hammers until it smooths out. Below freezing there's a first try before that, which dies, and
+/// a wait while the glow plugs heat. The shape was measured from a 7.3L starting below freezing.
 /// </summary>
 public static class StartUp
 {
@@ -19,36 +19,37 @@ public static class StartUp
 	public const double CoolsAfter = 600;
 	private const double WarmSettle = .9, ColdSettle = 9;
 
-	/// <summary>Two tries: only big diesels do that.</summary>
-	public static bool TwoTries(EngineSpec e, StartKind k) => k != StartKind.Warm && e.Clatter > .5;
+	/// <summary>A big diesel that isn't warm: slow on the starter, and it hammers once it fires.</summary>
+	private static bool Hard(EngineSpec e, StartKind k) => k != StartKind.Warm && e.Clatter > .5;
+	/// <summary>Below freezing it dies on the first try.</summary>
+	public static bool TwoTries(EngineSpec e, StartKind k) => k == StartKind.Freezing && Hard(e, k);
 
-	private static double First(StartKind k) => k == StartKind.Freezing ? 11 : 4.2;
-	private static double Rest(StartKind k) => k == StartKind.Freezing ? 12.2 : 2;
-	private static double Second(EngineSpec e, StartKind k) => TwoTries(e, k) ? 2.2 : k != StartKind.Warm ? e.Crank * 1.4 : e.Crank;
+	private const double First = 11, Rest = 12.2;
+	private static double Second(EngineSpec e, StartKind k) => Hard(e, k) ? 2.2 : k != StartKind.Warm ? e.Crank * 1.4 : e.Crank;
 
 	/// <summary>Seconds until it has caught.</summary>
-	public static double Catches(EngineSpec e, StartKind k) => (TwoTries(e, k) ? First(k) + Rest(k) : 0) + Second(e, k);
+	public static double Catches(EngineSpec e, StartKind k) => (TwoTries(e, k) ? First + Rest : 0) + Second(e, k);
 	/// <summary>Seconds until it idles as usual.</summary>
-	public static double Length(EngineSpec e, StartKind k) => Catches(e, k) + (TwoTries(e, k) ? ColdSettle : WarmSettle);
+	public static double Length(EngineSpec e, StartKind k) => Catches(e, k) + (Hard(e, k) ? ColdSettle : WarmSettle);
 
 	/// <summary>The engine <paramref name="t"/> seconds after the key.</summary>
 	public static Starting At(double t, EngineSpec e, StartKind kind)
 	{
-		bool two = TwoTries(e, kind);
-		if (two)
+		bool hard = Hard(e, kind);
+		if (TwoTries(e, kind))
 		{
 			// 120 a minute, and a cough two thirds of the way that comes to nothing.
-			if (t < First(kind)) return new(true, e.Idle * (.167 + .010 * Math.Sin(t * 25) + .10 * Bump(t, First(kind) * .68, .35)), 0, .30 * Bump(t, First(kind) * .68, .35));
-			t -= First(kind);
-			if (t < Rest(kind)) return new(false, 0, 0, 0);
-			t -= Rest(kind);
+			if (t < First) return new(true, e.Idle * (.167 + .010 * Math.Sin(t * 25) + .10 * Bump(t, First * .68, .35)), 0, .30 * Bump(t, First * .68, .35));
+			t -= First;
+			if (t < Rest) return new(false, 0, 0, 0);
+			t -= Rest;
 		}
 		double second = Second(e, kind);
-		if (t < second) return two
+		if (t < second) return hard
 			? new(true, e.Idle * (.167 + .010 * Math.Sin(t * 25) + .07 * Math.Clamp((t - 1.1) / .4, 0, 1) + .12 * Bump(t, 1.65, .12)), 0, .45 * Bump(t, 1.65, .12))
 			: new(true, e.Idle * (.24 * (.86 + .14 * Math.Min(1, t / 1.2)) + .02 * Math.Sin(t * 31)), 0, 0);
 		t -= second;
-		if (!two)
+		if (!hard)
 		{
 			double k = t / WarmSettle;
 			return new(false, e.Idle * (k < .55 ? 1.5 : 1.5 - .5 * (k - .55) / .45), k < .4 ? .4 : .05, 0);

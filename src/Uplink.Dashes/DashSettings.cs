@@ -42,7 +42,7 @@ public sealed class DashSettings
 	public bool SoundOffered { get; set; }
 	public double Volume { get; set; } = .8;
 	public double Turbo { get; set; } = .6;
-	/// <summary>How the engine starts: cold (a diesel takes two tries after a long rest), freezing (the same, at its real length), once, always (two tries every time) or off.</summary>
+	/// <summary>How the engine starts: cold (a diesel starts rough after a long rest), freezing (then with a first try that dies), once (always warm), always (rough every time) or off.</summary>
 	public string StartUp { get; set; } = "cold";
 	/// <summary>Heard beside the vehicle rather than in the cab.</summary>
 	public bool Outside { get; set; }
