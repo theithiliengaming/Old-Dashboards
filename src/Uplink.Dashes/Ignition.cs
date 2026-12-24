@@ -44,7 +44,7 @@ public sealed class Ignition
 			return r;
 		}
 		if (!_seated || r.Ship != _ship) (_seated, _ship, _driving, LeftRunning) = (true, r.Ship, 0, null);
-		if (r.Signals is not { } g) { _running = r.Engines; return r; }              // the sample drive says it outright
+		if (r.Signals is not { } g) { _running = r.Engines; Why = r.Bare ? "Running: you're at the controls." : ""; return r; }              // the sample drive says it outright
 		bool moving = r.Speed > 1, light = g.Light is 1 or >= 3;
 		string known = s.Switches.GetValueOrDefault(r.Ship, "");
 

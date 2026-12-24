@@ -122,8 +122,13 @@ public sealed class DashSession : IDisposable
 			// At the controls with no vehicle in the frame: the engine idles all the same, the rest waits.
 			bool sitting = f.Seat == DashSeat.Driver || (f.Seat == DashSeat.Seated && Settings.Ignition == "seat");
 			if (f.Message != null && f.Hold) { }
-			else if (f.Message != null) { if (since >= .05) { _lastFrame = now; Engine.Read(sitting ? AtTheControls : DashReadings.None, since); } }
+			else if (f.Message != null) { if (since >= .05) { _lastFrame = now; Engine.Read(sitting ? Rover(f, since) : DashReadings.None, since); if (!sitting) _rover.Stop(); } }
 			else if (f.Readings != null) { _lastFrame = now; Engine.Read(f.Readings, since); }
+			if (sitting && !f.Hold)
+			{
+				Engine.Message = null;
+				Status += f.Speed != null ? " Speed comes from Uplink's position reading." : Settings.Pedals ? " Speed is estimated from the drive keys." : " Speed from the drive keys is switched off.";
+			}
 			// The game sends nothing about a vehicle you've left, so say how it was.
 			if (f.Message == "NO VEHICLE" && Engine.Ignition.LeftRunning is bool ran)
 			{
@@ -137,7 +142,17 @@ public sealed class DashSession : IDisposable
 		if ((now - _lastSave) / Stopwatch.Frequency >= 15) { _lastSave = now; Save(); }
 	}
 
-	private static readonly DashReadings AtTheControls = new() { Seated = true, Power = true, Engines = true };
+	private readonly RoverDrive _rover = new();
+	private readonly PedalReader _pedals = new();
+
+	/// <summary>A rover: the game says you're driving and nothing else. The speed comes from Uplink's position reading when it has one, else from the pedals.</summary>
+	private DashReadings Rover(DashFeed f, double dt)
+	{
+		bool real = f.Speed != null, est = !real && Settings.Pedals;
+		if (est) _rover.Step(_pedals.Read(Settings.ForwardKey, Settings.BackKey), Settings.RoverTop, dt); else _rover.Stop();
+		string ship = SeatName.Vehicle(f.SeatName);
+		return new DashReadings { Seated = true, Ground = true, Bare = true, Estimated = est, Power = true, Engines = true, Ship = ship.Length > 0 ? ship : "rover", Speed = f.Speed ?? _rover.Speed, G = 1, Hull = 1, Hydrogen = 1, Boost = 1 };
+	}
 
 	/// <summary>What's arriving from the game, line by line; null when the host can't say.</summary>
 	public Func<string>? Report { get; init; }

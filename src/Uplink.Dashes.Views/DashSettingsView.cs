@@ -97,6 +97,15 @@ public sealed class DashSettingsView : UserControl
 		Buttons(("Forget Learned Top Speeds", () => { e.ForgetTopSpeeds(); _s.Apply(); }));
 		Pick("Engine Runs", new[] { ("auto", "When the vehicle is on"), ("seat", "Whenever you're at the controls") }, () => c.Ignition, v => c.Ignition = v);
 		TextBlock ignition = Note("");
+		Head("Rovers");
+		Note("This version of the game sends no speed for ground vehicles. In Uplink the speed is measured from your position while position reading is on. Otherwise it's estimated from the drive keys, so hills, walls and mud don't show.");
+		Switch("Estimate Rover Speed from the Drive Keys", () => c.Pedals, v => c.Pedals = v);
+		Pick("Forward Key", PedalReader.Keys.Keys.Select(k => (k, k)), () => c.ForwardKey, v => c.ForwardKey = v);
+		Pick("Brake and Reverse Key", PedalReader.Keys.Keys.Select(k => (k, k)), () => c.BackKey, v => c.BackKey = v);
+		Pick("Rover's Top Speed", new[] { 10, 15, 20, 25, 30, 35, 40, 50, 60 }.Select(m => (m.ToString(), $"{m} m/s  ·  {m * 2.2369:0} MPH")), () => c.RoverTop.ToString("0"), v => c.RoverTop = int.Parse(v));
+		Note("Only these two keys, Shift and a gamepad's triggers and left stick are looked at, only while you're driving a rover with the game in front. Nothing is kept or sent, and the dash never presses anything.");
+
+		Head("Speedometer and Jumps");
 		Pick("In Quantum Travel", new[] { ("peg", "Needles pinned and fluttering"), ("light", "Numbers change to light speed") }, () => c.Quantum, v => c.Quantum = v);
 		Pick("Display (Select cycles this)", DashEngine.Displays.Select((n, i) => (i.ToString(), n)), () => c.Display.ToString(), v => c.Display = int.Parse(v));
 

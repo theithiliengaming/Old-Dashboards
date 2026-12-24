@@ -233,6 +233,34 @@ foreach (DashDefinition d in library.All)
 	s1.Settings.Ignition = "seat"; For(s1, 1, Frame("ship", 1, 0, false, false, false, 2)); Check(s1.Now.Engines, "or always, when set to run in the seat");
 }
 
+// ---- rovers: a speed without the game's ----
+{
+	var drive = new RoverDrive();
+	void Hold(double s, Pedals p, double top = 30) { for (double t = 0; t < s; t += .05) drive.Step(p, top, .05); }
+	Hold(3, default); Check(drive.Speed == 0, "no pedals, no speed");
+	Hold(2, new(1, 0)); double two = drive.Speed; Hold(25, new(1, 0));
+	Check(two is > 8 and < 16, "it gathers speed"); Near(drive.Speed, 24, 1, "and settles at a cruise");
+	Hold(20, new(1, 0, true)); Near(drive.Speed, 30, 1, "with boost, at its top speed");
+	Hold(2, default); double coast = drive.Speed; Check(coast is > 15 and < 29, "off the gas it coasts");
+	Hold(2.5, new(0, 1)); Check(drive.Speed < 3, "brakes bring it down"); Hold(4, new(0, 1)); Check(drive.Reversing && drive.Speed < 9, "then it backs up, slowly");
+	Hold(8, default); Check(drive.Speed == 0, "and rolls to a stop");
+
+	var e = new DashEngine(library.Find("nineties-diesel-pickup"), new DashSettings());
+	void Roll(double s, double v, bool est) { for (double t = 0; t < s; t += .05) { e.Read(new DashReadings { Seated = true, Ground = true, Bare = true, Estimated = est, Power = true, Engines = true, Ship = "ursa", Speed = v, Hull = 1, Hydrogen = 1 }, .05); for (int k = 0; k < 3; k++) e.Step(.05 / 3); } }
+	Roll(3, 0, true); double idle = e.Sim.Rpm; Roll(3, 15, true);
+	Check(e.Sim.Rpm > idle + 200 && e.Note == "EST. SPEED" && Math.Abs(e.SpeedNeedle.At * e.SpeedStep * 9 - 15 * 2.23694) < 1, "driving, the revs and the speedometer come up, marked as an estimate");
+	Check(e.SmallNeedles[0].At > .2 && e.SmallNeedles[3].At < 0, "oil is simulated, fuel rests: the game doesn't send it");
+	Roll(1, 15, false); Check(e.Note == "", "a measured speed isn't marked");
+
+	var at = new PositionSpeed();
+	double T = 0; for (; T < 4; T += .25) at.Add(1000 + T * .02 + (Math.Abs(T - 3) < .01 ? 5 : 0), 2, 3, "daymar", T);
+	Near(at.At(T) ?? -1, 20, 1.5, "20 m/s from positions, one of them misread");
+	Check(at.At(T + 5) == null, "and nothing once they stop coming");
+	for (double k = 0; k < 3; k += .25) at.Add(7, 7, 7, "yela", T + k);
+	Check(at.At(T + 3) == 0, "parked is zero");
+	Check(SeatName.Plain("TMBL_Nova_SCItem_Seat_CoDriver_12") == "Nova" && SeatName.Vehicle("") == "", "a vehicle's name from its seat");
+}
+
 // ---- what arrives from the game ----
 {
 	double clock = 100; int again = 0; ulong number = 1;
@@ -252,10 +280,11 @@ foreach (DashDefinition d in library.All)
 	Check(frozen && again == 1, "the same frame again and again is noticed, and it connects again");
 	Check(Go(1, () => Shot(true, TelemetryLocomotion.Seated, true, ++number)).Readings != null, "new frames: straight back to work");
 	again = 0; clock += 30;
+	fields = new TelemetryField[] { new("actor.state.seat_name", "RSI_URSA_ROVER_SCITEM_SEAT_PILOT_7"), new("actor.state.crew_role", "Pilot", 1) };
 	DashFeed f3 = Go(5, () => Shot(false, TelemetryLocomotion.Seated, true, ++number));
-	Check(f3 is { Message: "NO DATA", Seat: DashSeat.Driver } && again == 1 && feed.Report().Contains("Vehicle: NONE"), "at the controls with no vehicle sent: says so and connects again");
+	Check(f3 is { Message: "NO DATA", Seat: DashSeat.Driver } && again == 1 && f3.SeatName == "RSI_URSA_ROVER_SCITEM_SEAT_PILOT_7" && f3.Status.Contains("Ursa Rover") && feed.Report().Contains("Vehicle: NONE"), "at the controls with no vehicle sent: says so and connects again");
 	again = 0; Go(300, () => Shot(false, TelemetryLocomotion.Seated, true, ++number));
-	Check(again is >= 3 and <= 8, "but doesn't hammer the game: " + again + " in five minutes");
+	Check(again == 0, "once only: for a rover it's normal");
 	again = 0; Check(Go(120, () => Shot(false, TelemetryLocomotion.OnFoot, false, ++number)).Message == "NO VEHICLE" && again == 0, "on foot is no fault");
 	Check(Go(1, () => Shot(false, TelemetryLocomotion.Seated, false, ++number)) is { Message: "NOT DRIVING", Seat: DashSeat.Seated }, "a seat that isn't the driver's");
 	feed.Refresh(); status = TelemetryStatus.Connecting; clock += .05;

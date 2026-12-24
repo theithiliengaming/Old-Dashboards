@@ -295,7 +295,7 @@ public sealed class DashEngine
 			while (i > 0 && v < 10 * Numbers * ranges[i - 1] * .85) i--;
 		}
 		_range = ranges[i];
-		Note = Sample ? "SAMPLE DRIVE" : Now.Traveling ? "QUANTUM" : _range > 1 ? "SPEED x" + _range : "";
+		Note = Sample ? "SAMPLE DRIVE" : Now.Estimated ? "EST. SPEED" : Now.Traveling ? "QUANTUM" : _range > 1 ? "SPEED x" + _range : "";
 		Selector = !Now.Seated || !Now.Power || Now.Landed ? 0 : Now.Traveling ? 3 : Now.Speed < .5 ? 2 : Now.Ground ? !Settings.ShipNames && Sim.Slope > .08 && Sim.Gear < 3 ? 6 - Sim.Gear : 3 : Now.Vtol == 3 ? 5 : Now.Mode == 1 ? 3 : 4;
 
 		bool live = Now.Seated && Now.Power;
@@ -304,7 +304,7 @@ public sealed class DashEngine
 			GaugeSource g = Gauge(s);
 			// In a jump oil, volts and temperature go hard over to high. Fuel and the ship's own gauges stay honest.
 			bool high = Pinned && live && (g.Id.StartsWith("oil", StringComparison.Ordinal) || g.Id.StartsWith("volt", StringComparison.Ordinal) || g.Id.StartsWith("temp", StringComparison.Ordinal));
-			moved |= SmallNeedles[s].Step(high ? 1.02 : live || g.Player ? Safe(g.Value(this)) : -.03, dt);
+			moved |= SmallNeedles[s].Step(high ? 1.02 : live || g.Player ? Safe(Now.Bare ? Alone(g) : g.Value(this)) : -.03, dt);
 			double tremble = high && !Calm && SmallNeedles[s].At > .95 ? (Shake(43 + s * 5, 71 - s * 4) - .4) * 1.8 : 0;
 			if (tremble != SmallNeedles[s].Shiver) { SmallNeedles[s].Shiver = tremble; moved = true; }
 		}
@@ -349,6 +349,9 @@ public sealed class DashEngine
 	private static readonly string[] Letters = { "P", "R", "N", "D", "2", "1" };
 	/// <summary>The lit place on the shifter.</summary>
 	public int SelectorPlace => Settings.ShipNames && Now.Traveling ? 1 : Selector;
+
+	/// <summary>With only a speed to go on, oil, volts and temperature are simulated and the ship's own gauges rest.</summary>
+	private double Alone(GaugeSource g) => g.Id.StartsWith("oil", StringComparison.Ordinal) ? Sim.Oil : g.Id.StartsWith("volt", StringComparison.Ordinal) ? Sim.Volt : g.Id.StartsWith("temp", StringComparison.Ordinal) ? Sim.Temp : g.Player ? g.Value(this) : -.03;
 
 	private double Shake(double f, double g) => Math.Abs(Math.Sin(_clock * f) * .6 + Math.Sin(_clock * g + 1) * .4);
 	private static double Safe(double v) => double.IsFinite(v) ? Math.Clamp(v, -.06, 1.06) : 0;

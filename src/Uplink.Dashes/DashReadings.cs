@@ -17,6 +17,10 @@ public sealed record DashReadings
 	public bool Ground { get; init; }
 	public bool Power { get; init; }
 	public bool Engines { get; init; }
+	/// <summary>A ground vehicle the game sends nothing about: only the speed and what follows from it mean anything.</summary>
+	public bool Bare { get; init; }
+	/// <summary>The speed is worked out from the pedals.</summary>
+	public bool Estimated { get; init; }
 	/// <summary>What the game said about power, for <see cref="Ignition"/> to judge. Null for the sample drive.</summary>
 	public PowerSignals? Signals { get; init; }
 	/// <summary>Metres per second.</summary>

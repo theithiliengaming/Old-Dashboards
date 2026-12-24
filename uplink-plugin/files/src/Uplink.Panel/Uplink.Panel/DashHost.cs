@@ -26,10 +26,20 @@ public static class DashHost
 			() => GameTelemetryHub.Current?.Status ?? TelemetryStatus.Off,
 			() => GameTelemetryHub.Current?.StatusText ?? "Game telemetry is off - switch it on in the Telemetry tab ▸ Connection",
 			() => GameTelemetryHub.Current?.Latest,
-			() => GameTelemetryHub.Current?.Fields() ?? System.Array.Empty<TelemetryField>()) { Attitude = Fresh, Reconnect = () => GameTelemetryHub.Current?.Reconnect() };
+			() => GameTelemetryHub.Current?.Fields() ?? System.Array.Empty<TelemetryField>()) { Attitude = Fresh, Speed = () => _moving.At(Seconds), Reconnect = () => GameTelemetryHub.Current?.Reconnect() };
 		string own = UserData.In("dashes");
 		try { Directory.CreateDirectory(own); } catch (System.Exception ex) when (ex is IOException or System.UnauthorizedAccessException) { }
 		return new DashSession(UserData.In("dashes.json"), own, UserData.In("dash-sounds"), feed.Next) { Report = feed.Report, Reconnect = feed.Refresh };
+	}
+
+	private static readonly PositionSpeed _moving = new();
+	private static double Seconds => System.Environment.TickCount64 / 1000.0;
+
+	/// <summary>Where you are (kilometres), from Uplink's position reading: the game sends no speed for ground vehicles.</summary>
+	public static void Moved(double x, double y, double z, string place, System.DateTime utc)
+	{
+		double age = (System.DateTime.UtcNow - utc).TotalSeconds;
+		_moving.Add(x, y, z, place, Seconds - (age is > 0 and < 5 ? age : 0));
 	}
 
 	private static (double Pitch, double Bank)? _view;

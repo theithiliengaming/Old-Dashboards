@@ -1,5 +1,5 @@
 diff --git a/src/Uplink.Panel/Uplink.Panel.ViewModels/NavigationViewModel.cs b/src/Uplink.Panel/Uplink.Panel.ViewModels/NavigationViewModel.cs
-index c949601..e727a56 100644
+index c949601..75fe987 100644
 --- a/src/Uplink.Panel/Uplink.Panel.ViewModels/NavigationViewModel.cs
 +++ b/src/Uplink.Panel/Uplink.Panel.ViewModels/NavigationViewModel.cs
 @@ -712,6 +712,10 @@ public sealed class NavigationViewModel : ObservableObject
@@ -13,6 +13,14 @@ index c949601..e727a56 100644
  		if (Math.Abs(cam.X) + Math.Abs(cam.Y) < 1e-9) return null;
  		return NavMapHeading.CameraHeading(at, north, Math.Atan2(cam.X, cam.Y) * 180.0 / Math.PI);
  	}
+@@ -726,6 +730,7 @@ public sealed class NavigationViewModel : ObservableObject
+ 			return;
+ 		}
+ 		Vec3 at = here.Local.Value;
++		DashHost.Moved(at.X, at.Y, at.Z, here.ContainerClassification, here.TimestampUtc);
+ 		CameraHeadingDeg = DirectCameraHeading(here, at);
+ 		// The camera's heading, from the nearest point on this body whose camera angle is known.
+ 		double? camera = null;
 diff --git a/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs b/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs
 index 1adbc92..24ab145 100644
 --- a/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs

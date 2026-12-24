@@ -20,11 +20,14 @@ public sealed class DashTelemetry
 	private TelemetrySnapshot? _seen;
 	/// <summary>Real pitch and bank, when the host has them (Uplink's screen reader).</summary>
 	public Func<(double Pitch, double Bank)?>? Attitude { get; init; }
+	/// <summary>A ground vehicle's real speed, when the host can measure it (Uplink's position reading), metres per second.</summary>
+	public Func<double?>? Speed { get; init; }
 	/// <summary>Drops the connection to the game and opens it again.</summary>
 	public Action? Reconnect { get; init; }
 	/// <summary>Seconds, from any start. The checks bring their own.</summary>
 	public Func<double> Clock { get; init; } = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
+	private bool _retried;
 	private double _sampled = -9, _arrived = -9, _advanced = -9, _tried = -99, _wait = FirstWait, _noVehicle = -1, _second = -9;
 	private int _count, _rate;
 	private ulong _sequence;
@@ -93,14 +96,18 @@ public sealed class DashTelemetry
 			_seen = now;
 			if (now.GameState == TelemetryGameState.Menus) return new DashFeed(null, "IN MENUS", "Connected. The game is in its menus.");
 			if (now.GameState == TelemetryGameState.Loading) return new DashFeed(null, "LOADING", "Connected. The game is loading.");
-			if (now.Locomotion != TelemetryLocomotion.Seated) { _noVehicle = -1; return new DashFeed(null, "NO VEHICLE", "Connected. Sit in the pilot's or driver's seat: the game sends vehicle readings only from there."); }
+			if (now.Locomotion != TelemetryLocomotion.Seated) { _noVehicle = -1; _retried = false; return new DashFeed(null, "NO VEHICLE", "Connected. Sit in the pilot's or driver's seat: the game sends vehicle readings only from there."); }
 			if (!now.Pilot) return new DashFeed(null, "NOT DRIVING", "Connected, and you're seated, but the game doesn't say you're the pilot or driver and sends no vehicle readings.", Seat: DashSeat.Seated);
-			// At the controls with no vehicle in the frame. A new connection may bring it.
+			// At the controls with no vehicle in the frame. For ground vehicles game 5.0 always does this (starcitizen-sdk issue 21).
+			// One new connection, in case it's a ship whose frame went missing, and then it's taken as a rover.
 			if (_noVehicle < 0) _noVehicle = t;
-			if (t - _noVehicle > 3) Heal(t);
-			return new DashFeed(null, "NO DATA", "Connected. The game says you're at the controls but isn't sending the vehicle. Trying again.", Seat: DashSeat.Driver);
+			if (t - _noVehicle > 3 && !_retried) { _retried = true; _wait = FirstWait; Heal(t); }
+			string seat = "";
+			foreach (TelemetryField f in _fields()) if (f.Path == "actor.state.seat_name") { seat = f.Text; break; }
+			string name = SeatName.Plain(seat);
+			return new DashFeed(null, "NO DATA", "Connected. You're driving" + (name.Length > 0 ? " (" + name + ")" : "") + ". The game sends no speed or other readings for ground vehicles.", Seat: DashSeat.Driver, SeatName: seat, Speed: Speed?.Invoke());
 		}
-		(_noVehicle, _wait) = (-1, FirstWait);
+		(_noVehicle, _wait, _retried) = (-1, FirstWait, false);
 		if (s == TelemetryStatus.Sample)
 		{
 			// The sample is one frame that never changes: give it again now and then so the needles settle on it.
@@ -140,7 +147,7 @@ public sealed class DashTelemetry
 				o.Add("Speed: " + Num("vehicle.state.flight.instruments.speed", " m/s"));
 				o.Add("Power plant: " + On("vehicle.state.power.powerplants") + ". Engines: " + On("vehicle.state.power.engines") + ". Power light: " + (N("vehicle.state.annunciators.pwr") switch { null => "not sent", 0 => "nothing said", 1 => "normal", 2 => "off", _ => "warning" }));
 			}
-			else o.Add("Vehicle: NONE in what the game sends");
+			else o.Add("Vehicle: NONE in what the game sends" + (now.Pilot ? ". Normal for ground vehicles: this version of the game leaves them out" : ""));
 		}
 		else o.Add("Updating: NO, nothing has arrived");
 		if (_note.Length > 0) o.Add(_note);

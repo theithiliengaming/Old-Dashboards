@@ -58,6 +58,12 @@ public sealed class DashSettings
 	public double Trip { get; set; }
 	/// <summary>auto (worked out from what the game sends) or seat (running whenever you're at the controls).</summary>
 	public string Ignition { get; set; } = "auto";
+	/// <summary>Work out a rover's speed from the drive keys when nothing better is known.</summary>
+	public bool Pedals { get; set; } = true;
+	public string ForwardKey { get; set; } = "W";
+	public string BackKey { get; set; } = "S";
+	/// <summary>Top speed for that, metres per second.</summary>
+	public double RoverTop { get; set; } = 30;
 	/// <summary>What each model's power switches turned out to be worth (<see cref="Dashes.Ignition"/>).</summary>
 	public Dictionary<string, string> Switches { get; set; } = new();
 	/// <summary>Top speed seen (m/s) by vehicle model and mode.</summary>
@@ -90,6 +96,7 @@ public sealed class DashSettings
 		(Sound, Volume, Turbo, Outside, Fps, Size, Edge) = (n.Sound, n.Volume, n.Turbo, n.Outside, n.Fps, n.Size, n.Edge);
 		HotkeysOn = true;
 		Hotkeys.Clear();
+		(Pedals, ForwardKey, BackKey, RoverTop) = (n.Pedals, n.ForwardKey, n.BackKey, n.RoverTop);
 		Ignition = n.Ignition;
 		Switches.Clear();
 	}
@@ -127,6 +134,7 @@ public sealed class DashSettings
 		foreach (DashSetup s in Setups.Values) { s.Gauges ??= Array.Empty<string>(); s.Lamps ??= new(); }
 		Dim = In(Dim, .15, 1, .9);
 		Cabin = In(Cabin, 0, 1, .5);
+		RoverTop = In(RoverTop, 5, 120, 30);
 		Volume = In(Volume, 0, 1, .8);
 		Turbo = In(Turbo, 0, 1, .6);
 		Size = In(Size, .3, 1, 1);
