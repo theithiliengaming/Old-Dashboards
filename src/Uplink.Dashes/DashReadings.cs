@@ -19,6 +19,8 @@ public sealed record DashReadings
 	public bool Engines { get; init; }
 	/// <summary>A ground vehicle the game sends nothing about: only the speed and what follows from it mean anything.</summary>
 	public bool Bare { get; init; }
+	/// <summary>The back key, stick or pedal is held, or it's rolling backwards: the shifter shows R.</summary>
+	public bool Backing { get; init; }
 	/// <summary>The speed is worked out from the pedals.</summary>
 	public bool Estimated { get; init; }
 	/// <summary>What the game said about power, for <see cref="Ignition"/> to judge. Null for the sample drive.</summary>
@@ -82,7 +84,7 @@ public sealed record DashReadings
 	/// The vehicle as you left it, standing still: the game stops sending it when you leave the controls, so this is what the
 	/// dash goes on showing. Null when it was off.
 	/// </summary>
-	public DashReadings? Parked() => !Seated || !Power ? null : this with { Speed = 0, Climb = 0, G = 1, BoostOutput = 0, BoostOn = false, Quantum = 1, Spool = 0, QuantumLeft = null, QuantumEta = null, Landed = true, Estimated = false, Signals = null, Pitch = null, Bank = null };
+	public DashReadings? Parked() => !Seated || !Power ? null : this with { Speed = 0, Climb = 0, G = 1, BoostOutput = 0, BoostOn = false, Quantum = 1, Spool = 0, QuantumLeft = null, QuantumEta = null, Landed = true, Estimated = false, Backing = false, Signals = null, Pitch = null, Bank = null };
 
 	private static readonly string[] Lamps = { "pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl" };
 

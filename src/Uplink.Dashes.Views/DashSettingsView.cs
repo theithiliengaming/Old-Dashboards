@@ -98,13 +98,16 @@ public sealed class DashSettingsView : UserControl
 		Pick("Engine Runs", new[] { ("auto", "When the vehicle is on"), ("seat", "Whenever you're at the controls") }, () => c.Ignition, v => c.Ignition = v);
 		Pick("When You Get Out", new[] { ("on", "Leave it running, if it was on"), ("off", "Turn the dash off") }, () => c.StayOn ? "on" : "off", v => c.StayOn = v == "on");
 		TextBlock ignition = Note("");
-		Head("Rovers");
+		Head("Rovers and Reverse");
 		Note("This version of the game sends no speed for ground vehicles. In Uplink the speed is measured from your position while position reading is on. Otherwise it's estimated from the drive keys, so hills, walls and mud don't show.");
-		Switch("Estimate Rover Speed from the Drive Keys", () => c.Pedals, v => c.Pedals = v);
-		Pick("Forward Key", PedalReader.Keys.Keys.Select(k => (k, k)), () => c.ForwardKey, v => c.ForwardKey = v);
-		Pick("Brake and Reverse Key", PedalReader.Keys.Keys.Select(k => (k, k)), () => c.BackKey, v => c.BackKey = v);
+		Switch("Use the Drive Controls (rover speed, and R on the shifter)", () => c.Pedals, v => c.Pedals = v);
+		PedalRow("Forward Key", false, () => c.ForwardKey, v => c.ForwardKey = v);
+		PedalRow("Forward Stick, Pedal or Button", true, () => c.ForwardStick, v => c.ForwardStick = v);
+		PedalRow("Brake and Reverse Key", false, () => c.BackKey, v => c.BackKey = v);
+		PedalRow("Brake and Reverse Stick, Pedal or Button", true, () => c.BackStick, v => c.BackStick = v);
+		Note("Click a box, then press the key, or push the stick or pedal most of the way and hold it a moment. Esc leaves it as it was. The shifter shows R while a brake and reverse control is held, in ships too.");
 		Pick("Rover's Top Speed", new[] { 10, 15, 20, 25, 30, 35, 40, 50, 60 }.Select(m => (m.ToString(), $"{m} m/s  ·  {m * 2.2369:0} MPH")), () => c.RoverTop.ToString("0"), v => c.RoverTop = int.Parse(v));
-		Note("Only these two keys, Shift and a gamepad's triggers and left stick are looked at, only while you're driving a rover with the game in front. Nothing is kept or sent, and the dash never presses anything.");
+		Note("Only the controls picked here, Shift, and a gamepad's triggers and left stick are looked at, only while you're at the controls with the game in front. Nothing is kept or sent, and the dash never presses anything.");
 
 		Head("Speedometer and Jumps");
 		Pick("In Quantum Travel", new[] { ("peg", "Needles pinned and fluttering"), ("light", "Numbers change to light speed") }, () => c.Quantum, v => c.Quantum = v);
@@ -200,6 +203,45 @@ public sealed class DashSettingsView : UserControl
 		bar.ValueChanged += (_, a) => { if (!_filling && Math.Abs(a.NewValue - get()) > .001) { set(a.NewValue); _s.Apply(); } };
 		_fill.Add(() => { if (Math.Abs(bar.Value - get()) > .001) bar.Value = get(); });
 		Row(name, bar);
+	}
+
+	/// <summary>A drive control: click, then use the key, stick, pedal or button.</summary>
+	private void PedalRow(string name, bool stick, Func<string> get, Action<string> set)
+	{
+		var box = new Button { HorizontalAlignment = HorizontalAlignment.Stretch };
+		var none = new Button { Content = "Clear" };
+		var both = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { box, none } };
+		Grid.SetColumn(none, 1);
+		none.Margin = new Thickness(6, 0, 0, 0);
+		var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+		int ticks = 0;
+		void Show() => box.Content = PedalReader.Words(get()) is { Length: > 0 } w ? w : "None";
+		void Stop() { wait.Stop(); Show(); }
+		wait.Tick += (_, _) =>
+		{
+			// The mouse click or key that opened this has a moment to let go first.
+			if (++ticks == 8) _s.Pedals.StartPicking();
+			if (ticks <= 8) return;
+			if (ticks > 400) { Stop(); return; }
+			if (_s.Pedals.Picked(!stick, stick) is not { } got) return;
+			wait.Stop();
+			set(got);
+			_s.Apply();
+			Show();
+		};
+		box.Click += (_, _) =>
+		{
+			if (wait.IsEnabled) return;
+			ticks = 0;
+			box.Content = !stick ? "Press a key" : _s.Pedals.Devices == 0 ? "No stick or pedals found" : "Push it and hold";
+			wait.Start();
+		};
+		box.AddHandler(KeyDownEvent, (_, k) => { if (!wait.IsEnabled) return; k.Handled = true; if (k.Key == Key.Escape) Stop(); }, RoutingStrategies.Tunnel);
+		box.AddHandler(KeyUpEvent, (_, k) => { if (wait.IsEnabled || ticks > 8) k.Handled = true; ticks = 0; }, RoutingStrategies.Tunnel);
+		box.DetachedFromVisualTree += (_, _) => wait.Stop();
+		none.Click += (_, _) => { wait.Stop(); set(""); _s.Apply(); Show(); };
+		_fill.Add(() => { if (!wait.IsEnabled) Show(); });
+		Row(name, both);
 	}
 
 	private void HotkeyRow(DashAction a)

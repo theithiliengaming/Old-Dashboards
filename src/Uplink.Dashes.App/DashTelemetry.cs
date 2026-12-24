@@ -97,13 +97,13 @@ public sealed class DashTelemetry
 			if (now.GameState == TelemetryGameState.Menus) return new DashFeed(null, "IN MENUS", "Connected. The game is in its menus.");
 			if (now.GameState == TelemetryGameState.Loading) return new DashFeed(null, "LOADING", "Connected. The game is loading.");
 			if (now.Locomotion != TelemetryLocomotion.Seated) { _noVehicle = -1; _retried = false; return new DashFeed(null, "NO VEHICLE", "Connected. Sit in the pilot's or driver's seat: the game sends vehicle readings only from there."); }
-			if (!now.Pilot) return new DashFeed(null, "NOT DRIVING", "Connected, and you're seated, but the game doesn't say you're the pilot or driver and sends no vehicle readings.", Seat: DashSeat.Seated);
+			string seat = "";
+			foreach (TelemetryField f in _fields()) if (f.Path == "actor.state.seat_name") { seat = f.Text; break; }
+			if (!now.Pilot && !SeatName.Drives(seat)) return new DashFeed(null, "NOT DRIVING", "Connected, and you're seated, but the game doesn't say you're the pilot or driver and sends no vehicle readings.", Seat: DashSeat.Seated);
 			// At the controls with no vehicle in the frame. For ground vehicles game 5.0 always does this (starcitizen-sdk issue 21).
 			// One new connection, in case it's a ship whose frame went missing, and then it's taken as a rover.
 			if (_noVehicle < 0) _noVehicle = t;
 			if (t - _noVehicle > 3 && !_retried) { _retried = true; _wait = FirstWait; Heal(t); }
-			string seat = "";
-			foreach (TelemetryField f in _fields()) if (f.Path == "actor.state.seat_name") { seat = f.Text; break; }
 			string name = SeatName.Plain(seat);
 			return new DashFeed(null, "NO DATA", "Connected. You're driving" + (name.Length > 0 ? " (" + name + ")" : "") + ". The game sends no speed or other readings for ground vehicles.", Seat: DashSeat.Driver, SeatName: seat, Speed: Speed?.Invoke());
 		}

@@ -261,6 +261,46 @@ foreach (DashDefinition d in library.All)
 	Check(SeatName.Plain("TMBL_Nova_SCItem_Seat_CoDriver_12") == "Nova" && SeatName.Vehicle("") == "", "a vehicle's name from its seat");
 }
 
+// ---- slowing down, reverse, and sticks and pedals ----
+{
+	(double Up, double End, double LoadMax) Slow(DashReadings at, double from, double rate)
+	{
+		var sim = new EngineSim(); EngineSpec spec = library.Find("nineties-diesel-pickup").Engine;
+		for (double t = 0; t < 8; t += .05) sim.Step(at with { Speed = Math.Min(from, t * from / 5) }, spec, .05);
+		double up = 0, last = 0, load = 0; bool first = true;
+		for (double t = 0; t < from / rate + 2; t += .05)
+		{
+			sim.Step(at with { Speed = Math.Max(0, from - rate * t) }, spec, .05);
+			if (t < .5) { last = sim.Rpm; continue; }                                       // the first half second is letting off
+			if (!first) up = Math.Max(up, sim.Rpm - last);
+			(last, first, load) = (sim.Rpm, false, Math.Max(load, sim.Load));
+		}
+		return (up, sim.Rpm - spec.Idle, load);
+	}
+	foreach (var (what, at, from) in new[] { ("a truck", new DashReadings { Seated = true, Power = true, Engines = true, Ground = true }, 30.0), ("a ship", new DashReadings { Seated = true, Power = true, Engines = true, Mode = 2 }, 200.0) })
+		foreach (double rate in new[] { from / 30, from / 12, from / 4 })
+		{
+			var (up, end, load) = Slow(at, from, rate);
+			Check(up < 1 && Math.Abs(end) < 25 && load < .02, $"{what} slowing at {rate:0.0}: the revs only fall, to idle, and the turbo stays out of it ({up:0.0}, {end:0}, {load:0.00})");
+		}
+
+	var e = new DashEngine(library.Find("nineties-diesel-pickup"), new DashSettings());
+	var go = new DashReadings { Seated = true, Power = true, Engines = true, Ground = true, Speed = 4 };
+	e.Read(go with { Backing = true }, .05); e.Step(.05); Check(e.Selector == 1 && e.SelectorNames[1] == "R", "back held: R");
+	e.Read(go, .05); e.Step(.05); Check(e.Selector == 3, "let go: D");
+	e.Settings.ShipNames = true; e.Read(go with { Backing = true }, .05); e.Step(.05); Check(e.SelectorNames[e.SelectorPlace] == "REV", "with ship names it says REV");
+
+	foreach (string text in new[] { "W", "Space", "joy:231D:0200:1:Y:32767:0", "joy:044F:B679:0:R:65535:0", "joy:231D:0201:0:B32" }) Check(PedalBinding.Parse(text)?.ToString() == text, "a control is kept: " + text);
+	foreach (string? text in new[] { "", null, "joy", "joy:1:2:3:Q:0:65535", "joy:231D:0200:0:B33", "joy:231D:0200:0:Y:5:5", "Banana" }) Check(PedalBinding.Parse(text) == null, "not a control: " + text);
+	PedalBinding stick = PedalBinding.Parse("joy:231D:0200:0:Y:32767:0")!, pedal = PedalBinding.Parse("joy:044F:B679:0:Z:65535:0")!;
+	Check(stick.Push(32767) == 0 && stick.Push(33500) == 0 && stick.Push(65535) == 0 && stick.Push(0) == 1 && stick.Push(16000) is > .4 and < .6, "a stick pushed forward, and not when pulled back");
+	Check(pedal.Push(65535) == 0 && pedal.Push(0) == 1, "a pedal that rests at the top of its travel");
+	Check(PedalBinding.Moved(new[] { 32000, 33100, 0 }, new[] { 32100, 5000, 900 }) == (1, 32767, 0), "a stick is noticed, resting in the middle");
+	Check(PedalBinding.Moved(new[] { 32000, 33100, 65400 }, new[] { 32100, 33000, 20000 }) == (2, 65535, 0), "so is a pedal, resting at one end");
+	Check(PedalBinding.Moved(new[] { 32000, 33100 }, new[] { 40000, 26000 }) == null, "a nudge isn't a choice");
+	Check(SeatName.Drives("TMBL_Cyclone_SCItem_Seat_Driver_9") && SeatName.Drives("RSI_URSA_ROVER_SCITEM_SEAT_PILOT_7") && !SeatName.Drives("TMBL_Nova_SCItem_Seat_CoDriver_1") && !SeatName.Drives("TMBL_Cyclone_SCItem_Seat_Passenger_2"), "whose seat it is, from its name");
+}
+
 // ---- getting out ----
 {
 	var e = new DashEngine(library.Find("nineties-diesel-pickup"), new DashSettings());
@@ -297,6 +337,9 @@ foreach (DashDefinition d in library.All)
 	again = 0; Go(300, () => Shot(false, TelemetryLocomotion.Seated, true, ++number));
 	Check(again == 0, "once only: for a rover it's normal");
 	again = 0; Check(Go(120, () => Shot(false, TelemetryLocomotion.OnFoot, false, ++number)).Message == "NO VEHICLE" && again == 0, "on foot is no fault");
+	fields = new TelemetryField[] { new("actor.state.seat_name", "TMBL_Cyclone_SCItem_Seat_Driver_9") };
+	Check(Go(1, () => Shot(false, TelemetryLocomotion.Seated, false, ++number)) is { Seat: DashSeat.Driver }, "a Cyclone's driver, by the name of the seat");
+	fields = new TelemetryField[] { new("actor.state.seat_name", "TMBL_Cyclone_SCItem_Seat_Passenger_9") };
 	Check(Go(1, () => Shot(false, TelemetryLocomotion.Seated, false, ++number)) is { Message: "NOT DRIVING", Seat: DashSeat.Seated }, "a seat that isn't the driver's");
 	feed.Refresh(); status = TelemetryStatus.Connecting; clock += .05;
 	Check(again == 1 && feed.Next() is { Message: "REFRESHING", Hold: true }, "refresh connects again without dropping the needles");

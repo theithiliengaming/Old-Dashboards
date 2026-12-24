@@ -64,6 +64,9 @@ public sealed class DashSettings
 	public bool Pedals { get; set; } = true;
 	public string ForwardKey { get; set; } = "W";
 	public string BackKey { get; set; } = "S";
+	/// <summary>A stick, pedal or button besides the keys (<see cref="PedalBinding"/>), or empty.</summary>
+	public string ForwardStick { get; set; } = "";
+	public string BackStick { get; set; } = "";
 	/// <summary>Top speed for that, metres per second.</summary>
 	public double RoverTop { get; set; } = 30;
 	/// <summary>What each model's power switches turned out to be worth (<see cref="Dashes.Ignition"/>).</summary>
@@ -98,7 +101,7 @@ public sealed class DashSettings
 		(Sound, Volume, Turbo, Outside, Fps, Size, Edge) = (n.Sound, n.Volume, n.Turbo, n.Outside, n.Fps, n.Size, n.Edge);
 		HotkeysOn = true;
 		Hotkeys.Clear();
-		(Pedals, ForwardKey, BackKey, RoverTop) = (n.Pedals, n.ForwardKey, n.BackKey, n.RoverTop);
+		(Pedals, ForwardKey, BackKey, ForwardStick, BackStick, RoverTop) = (n.Pedals, n.ForwardKey, n.BackKey, "", "", n.RoverTop);
 		(Ignition, StayOn) = (n.Ignition, n.StayOn);
 		Switches.Clear();
 	}
@@ -136,6 +139,7 @@ public sealed class DashSettings
 		foreach (DashSetup s in Setups.Values) { s.Gauges ??= Array.Empty<string>(); s.Lamps ??= new(); }
 		Dim = In(Dim, .15, 1, .9);
 		Cabin = In(Cabin, 0, 1, .5);
+		ForwardKey ??= ""; BackKey ??= ""; ForwardStick ??= ""; BackStick ??= "";
 		RoverTop = In(RoverTop, 5, 120, 30);
 		Volume = In(Volume, 0, 1, .8);
 		Turbo = In(Turbo, 0, 1, .6);

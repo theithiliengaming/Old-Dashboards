@@ -19,6 +19,8 @@ public sealed class EngineSim
 	public int Gear { get; private set; } = 1;
 	/// <summary>Sine of the angle being driven, + uphill, from the climb rate and speed.</summary>
 	public double Slope { get; private set; }
+	private bool _dropping;
+	private double _falling, _dropFrom, _dropSpeed, _easy;
 	private double _accel, _last, _pull, _signed, _sinceShift = 9;
 
 	private static readonly double[] Shifts = { 0, .16, .4, .72, 1.15 };
@@ -38,6 +40,22 @@ public sealed class EngineSim
 		if (r.Ground) { v = Automatic(r, e, signed, dt); load = _pull; }
 		else { Gear = 1; Slope = 0; }
 		double rpm = run ? e.Idle + (e.Limit - e.Idle) * v / 3.4 : 0;
+		// Slowing down, the revs only fall, in step with the speed: no blips from gears going down, no turbo picking up.
+		_falling += (Math.Clamp(signed, -40, 40) - _falling) * Math.Min(1, dt * 4);
+		bool driven = r.Ground ? _pull > .1 || Slope < -.08 : r.BoostOutput > .05;
+		if (!_dropping && run && !driven && !r.Traveling && _falling < (r.Ground ? -.4 : -1.5)) (_dropping, _dropFrom, _dropSpeed, _easy) = (true, Math.Min(v, Math.Max(0, (Rpm - e.Idle) / (e.Limit - e.Idle) * 3.4)), Math.Max(r.Speed, .1), 0);
+		else if (_dropping)
+		{
+			_easy = _falling > -.15 ? _easy + dt : 0;
+			if (driven || !run || r.Traveling || _falling > (r.Ground ? .4 : 1.5) || _easy > 1.2) _dropping = false;
+		}
+		if (_dropping)
+		{
+			_dropFrom = Math.Min(_dropFrom, 3.4);
+			rpm = Math.Min(Rpm, e.Idle + (e.Limit - e.Idle) * _dropFrom * Math.Min(1, r.Speed / _dropSpeed) / 3.4);
+			rpm = Math.Max(rpm, e.Idle);
+			load = 0;
+		}
 		if (r.Traveling && run) rpm = e.Limit;                                      // pinned in the red
 		Load = run ? r.Traveling ? 1 : load : 0;
 		Rpm = Ease(Rpm, Math.Clamp(rpm, 0, e.Limit * 1.02), r.Ground && _sinceShift < .5 ? .16 : .3, dt);              // shifts are quick
@@ -296,7 +314,7 @@ public sealed class DashEngine
 		}
 		_range = ranges[i];
 		Note = Sample ? "SAMPLE DRIVE" : Now.Estimated ? "EST. SPEED" : Now.Traveling ? "QUANTUM" : _range > 1 ? "SPEED x" + _range : "";
-		Selector = !Now.Seated || !Now.Power || Now.Landed ? 0 : Now.Traveling ? 3 : Now.Speed < .5 ? 2 : Now.Ground ? !Settings.ShipNames && Sim.Slope > .08 && Sim.Gear < 3 ? 6 - Sim.Gear : 3 : Now.Vtol == 3 ? 5 : Now.Mode == 1 ? 3 : 4;
+		Selector = !Now.Seated || !Now.Power || (Now.Landed && !Now.Backing) ? 0 : Now.Backing && !Now.Traveling ? 1 : Now.Traveling ? 3 : Now.Speed < .5 ? 2 : Now.Ground ? !Settings.ShipNames && Sim.Slope > .08 && Sim.Gear < 3 ? 6 - Sim.Gear : 3 : Now.Vtol == 3 ? 5 : Now.Mode == 1 ? 3 : 4;
 
 		bool live = Now.Seated && Now.Power;
 		for (int s = 0; s < SmallNeedles.Count; s++)
@@ -345,7 +363,7 @@ public sealed class DashEngine
 	}
 
 	/// <summary>What the shifter shows: letters, or with ship names what each place means.</summary>
-	public IReadOnlyList<string> SelectorNames => Settings.ShipNames ? new[] { "LAND", "QTM", "HOLD", Now.Ground ? "DRIVE" : "NAV", "SCM", "VTOL" } : Letters;
+	public IReadOnlyList<string> SelectorNames => Settings.ShipNames ? new[] { "LAND", Now.Backing && !Now.Traveling ? "REV" : "QTM", "HOLD", Now.Ground ? "DRIVE" : "NAV", "SCM", "VTOL" } : Letters;
 	private static readonly string[] Letters = { "P", "R", "N", "D", "2", "1" };
 	/// <summary>The lit place on the shifter.</summary>
 	public int SelectorPlace => Settings.ShipNames && Now.Traveling ? 1 : Selector;

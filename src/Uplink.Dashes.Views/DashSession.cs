@@ -135,11 +135,11 @@ public sealed class DashSession : IDisposable
 					if (sitting) _left = Engine.Now.Parked(); else _rover.Stop();
 				}
 			}
-			else if (f.Readings != null) { _lastFrame = now; Engine.Read(f.Readings, since); _left = Engine.Now.Parked(); }
+			else if (f.Readings != null) { _lastFrame = now; Engine.Read(f.Readings with { Backing = ReadPedals().Back > .15 }, since); _left = Engine.Now.Parked(); }
 			if (sitting && !f.Hold)
 			{
 				Engine.Message = null;
-				Status += f.Speed != null ? " Speed comes from Uplink's position reading." : Settings.Pedals ? " Speed is estimated from the drive keys." : " Speed from the drive keys is switched off.";
+				Status += f.Speed != null ? " Speed comes from Uplink's position reading." : Settings.Pedals ? " Speed is estimated from the drive controls." : " The drive controls are switched off, so there's no speed.";
 			}
 			if (parked)
 			{
@@ -161,15 +161,18 @@ public sealed class DashSession : IDisposable
 
 	private DashReadings? _left;
 	private readonly RoverDrive _rover = new();
-	private readonly PedalReader _pedals = new();
+	/// <summary>The drive controls; the settings page uses it to pick them.</summary>
+	public PedalReader Pedals { get; } = new();
+	private Pedals ReadPedals() => Settings.Pedals ? Pedals.Read((Settings.ForwardKey, Settings.BackKey), (Settings.ForwardStick, Settings.BackStick)) : default;
 
 	/// <summary>A rover: the game says you're driving and nothing else. The speed comes from Uplink's position reading when it has one, else from the pedals.</summary>
 	private DashReadings Rover(DashFeed f, double dt)
 	{
 		bool real = f.Speed != null, est = !real && Settings.Pedals;
-		if (est) _rover.Step(_pedals.Read(Settings.ForwardKey, Settings.BackKey), Settings.RoverTop, dt); else _rover.Stop();
+		Pedals feet = ReadPedals();
+		if (est) _rover.Step(feet, Settings.RoverTop, dt); else _rover.Stop();
 		string ship = SeatName.Vehicle(f.SeatName);
-		return new DashReadings { Seated = true, Ground = true, Bare = true, Estimated = est, Power = true, Engines = true, Ship = ship.Length > 0 ? ship : "rover", Speed = f.Speed ?? _rover.Speed, G = 1, Hull = 1, Hydrogen = 1, Boost = 1 };
+		return new DashReadings { Seated = true, Ground = true, Bare = true, Estimated = est, Backing = feet.Back > .15 || _rover.Reversing, Power = true, Engines = true, Ship = ship.Length > 0 ? ship : "rover", Speed = f.Speed ?? _rover.Speed, G = 1, Hull = 1, Hydrogen = 1, Boost = 1 };
 	}
 
 	/// <summary>What's arriving from the game, line by line; null when the host can't say.</summary>
