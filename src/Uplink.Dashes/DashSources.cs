@@ -29,7 +29,13 @@ public sealed record DialSource(string Id, string Name, string Title, string[] L
 public sealed record LampSource(string Id, string Name, string Ship, Func<DashReadings, int> Value);
 
 /// <summary>A set of sources for every gauge at once.</summary>
-public sealed record DashPreset(string Id, string Name, string Note, string[] Gauges, string Dial);
+public sealed record DashPreset(string Id, string Name, string Note, string[] Gauges, string Dial)
+{
+	/// <summary>Lamps, words and the shifter say what they read on the ship.</summary>
+	public bool ShipNames { get; init; }
+	/// <summary>The plate in the middle of the small gauges is the G ball.</summary>
+	public bool GBall { get; init; }
+}
 
 /// <summary>Every source a dash can use. Add a line here to give every dash a new reading.</summary>
 public static class DashSources
@@ -68,8 +74,12 @@ public static class DashSources
 		new("ralt", "Height over ground", "ALT", new[] { "x 100 M" }, 10, 2, 1, (1, 2), (0, 1), e => e.Now.Height is double h ? h / 100 : 10),
 		new("pulse", "Heart rate", "BPM", new[] { "HEART RATE" }, 200, 40, 20, (120, 150), (150, 200), e => e.Now.Pulse) { Player = true },
 		new("fps", "Frame rate (needs debug info)", "FPS", new[] { "FRAME RATE" }, 160, 40, 20, (30, 45), (0, 30), e => e.Now.Fps) { Player = true },
-		new("ping", "Ping (needs debug info)", "MS", new[] { "PING" }, 300, 50, 25, (120, 200), (200, 300), e => e.Now.Ping) { Player = true }
+		new("ping", "Ping (needs debug info)", "MS", new[] { "PING" }, 300, 50, 25, (120, 200), (200, 300), e => e.Now.Ping) { Player = true },
+		new(Horizon, "Artificial horizon", "", Array.Empty<string>(), 1, 1, 1, (0, 0), (0, 0), _ => 0)
 	};
+
+	/// <summary>The large dial as an artificial horizon.</summary>
+	public const string Horizon = "horizon";
 
 	private static int Warn(DashReadings r, string key) => r.Warnings.TryGetValue(key, out int s) ? s switch { 3 or 5 => 2, 4 or 6 => 1, _ => 0 } : 0;
 	private static int Face(DashReadings r, int face) => r.Power && r.Faces.Count > 0 && (r.Faces.Count == 4 ? r.Faces[face] : r.Shield) < .5 ? 2 : 0;
@@ -111,13 +121,14 @@ public static class DashSources
 	{
 		new("mix", "Truck Face, Ship Data", "The dials keep their own markings but move with your ship. Oil is hull, volts are shields, coolant is boost heat. RPM is simulated.", new[] { "oilHull", "voltShield", "tempBoost", "h2" }, "rpm"),
 		new("truck", "Engine Simulation", "Oil, volts, coolant and RPM are simulated from acceleration, boost and power. Fuel and speed are real.", new[] { "oilSim", "voltSim", "tempSim", "h2" }, "rpm"),
-		new("ship", "Ship Labels", "The faces are reprinted: hull, shields, boost and hydrogen, with G-force on the big dial. Nothing is simulated.", new[] { "hull", "shield", "boost", "h2" }, "g")
+		new("ship", "Ship Labels", "The faces are reprinted: hull, shields, boost and hydrogen, with G-force on the big dial. Nothing is simulated.", new[] { "hull", "shield", "boost", "h2" }, "g") { ShipNames = true },
+		new("flight", "Flight Controls", "An artificial horizon in place of the tachometer, and a G ball on dashes with a center plate.", new[] { "boost", "shield", "hull", "h2" }, Horizon) { ShipNames = true, GBall = true }
 	};
 
 	public static readonly IReadOnlyList<(string Id, string Name, uint Argb)> Colors = new (string, string, uint)[]
 	{
 		("green", "Factory Green", 0xFF0FD890), ("ice", "Ice Blue", 0xFF4FC3FF), ("white", "White", 0xFFF2F5FF),
-		("red", "Red", 0xFFFF3B30), ("amber", "Amber", 0xFFFFAB2E), ("purple", "Purple", 0xFFB07BFF)
+		("red", "Red", 0xFFFF3B30), ("amber", "Amber", 0xFFFFAB2E), ("purple", "Purple", 0xFFB07BFF), ("lime", "Seventies Yellow", 0xFFE6F03C)
 	};
 
 	public static GaugeSource Gauge(string id) => Gauges.FirstOrDefault(g => g.Id == id) ?? Gauges[0];

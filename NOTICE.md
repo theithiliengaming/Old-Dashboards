@@ -13,5 +13,5 @@ The dashes read the game's telemetry on your PC and show it on your PC. Nothing 
 ## Other people's work
 
 - `src/Uplink.Telemetry/proto`: Cloud Imperium's telemetry definitions, unmodified. See the licence in that folder.
-- Barlow and Michroma fonts: SIL Open Font License, in `src/Uplink.Dashes/Fonts`.
+- Antonio, Barlow and Michroma fonts: SIL Open Font License, in `src/Uplink.Dashes/Fonts`.
 - three.js, used by the web dash: MIT, in `web/LICENSES.txt`.

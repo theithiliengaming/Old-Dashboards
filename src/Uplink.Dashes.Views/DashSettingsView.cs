@@ -71,9 +71,9 @@ public sealed class DashSettingsView : UserControl
 		Slide("Cabin Light", 0, 1, () => c.Cabin, v => c.Cabin = v);
 
 		Head("What the Gauges Read");
-		Buttons(DashSources.Presets.Select(p => (p.Name, (Action)(() => { e.Setup.Gauges = p.Gauges.ToArray(); e.Setup.Dial = p.Dial; c.ShipNames = p.Id == "ship"; _s.Apply(); }))).ToArray());
+		Buttons(DashSources.Presets.Select(p => (p.Name, (Action)(() => { e.Use(p); _s.Apply(); }))).ToArray());
 		TextBlock preset = Note("");
-		_fill.Add(() => preset.Text = DashSources.Presets.FirstOrDefault(p => p.Dial == e.Setup.Dial && p.Gauges.SequenceEqual(e.Setup.Gauges))?.Note ?? "Your own mix.");
+		_fill.Add(() => preset.Text = e.Preset?.Note ?? "Your own mix.");
 		Pick("Names on Lamps, Icons and Shifter", new[] { ("no", "The Vehicle's (check engine, brake, PRND21)"), ("yes", "The Ship's (thrusters, gear, SCM)") }, () => c.ShipNames ? "yes" : "no", v => c.ShipNames = v == "yes");
 		for (int i = 0; i < e.Dash.Small.Count; i++)
 		{
@@ -81,8 +81,12 @@ public sealed class DashSettingsView : UserControl
 			Pick(e.Dash.Small[i].Name + " Gauge", DashSources.Gauges.Select(g => (g.Id, g.Name)), () => e.Setup.Gauges[slot], v => e.Setup.Gauges[slot] = v);
 		}
 		if (e.Dash.Dial.R > 0) Pick("Large Dial", e.Dials.Select(d => (d.Id, d.Name)), () => e.Setup.Dial, v => e.Setup.Dial = v);
+		if (e.Dash.Center.W > 0) Pick("Center Plate", new[] { ("no", "Plain"), ("yes", "G ball") }, () => e.Setup.GBall ? "yes" : "no", v => e.Setup.GBall = v == "yes");
+		TextBlock flying = Note("");
+		_fill.Add(() => flying.IsVisible = e.ShowsHorizon || e.ShowsGBall);
+		flying.Text = "The game doesn't send pitch, bank or the direction of G. Pitch comes from your climb and speed, and bank from how hard you're turning, so a roll without a turn doesn't show. In Uplink, the real angles of your view are used while its position reading is on. The horizon's OFF flag drops where there's no up or down, away from planets. The ball goes where you're pushed: back when you speed up, out in a turn. The ring around it is the game's own G reading.";
 		Pick("Speed Units", new[] { ("auto", "MPH on the ground, M/S in ships"), ("ms", "Always M/S"), ("mph", "Always MPH") }, () => c.Units, v => c.Units = v);
-		Pick("Speedometer Numbers", new[] { ("fit", "Fit each vehicle's top speed"), ("step", "Always 0 to 90, with x10 and x20") }, () => c.Scale, v => c.Scale = v);
+		Pick("Speedometer Numbers", new[] { ("fit", "Fit each vehicle's top speed"), ("step", $"Always 0 to {e.Dash.Speed.Steps * 10}, with x10 and x20") }, () => c.Scale, v => c.Scale = v);
 		Note("The game doesn't send a top speed, so the dash learns it for each vehicle as you drive.");
 		Buttons(("Forget Learned Top Speeds", () => { e.ForgetTopSpeeds(); _s.Apply(); }));
 		Pick("In Quantum Travel", new[] { ("peg", "Needles pinned and fluttering"), ("light", "Numbers change to light speed") }, () => c.Quantum, v => c.Quantum = v);

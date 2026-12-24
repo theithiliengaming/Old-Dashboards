@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "id": "seventies-pickup",
+  "name": "Seventies Pickup",
+  "kind": "Pickup",
+  "about": "Three square pockets in brushed frames: a tachometer, a speedometer and four edge gauges around a center plate, with tall narrow numbers that glow yellow at night. Flight Controls turns the left pocket into an artificial horizon and the plate into a G ball.",
+  "by": "Interstellar eSports",
+  "width": 51.6,
+  "height": 19.4,
+  "bezel": {"x": -24.6, "y": -8.7, "w": 49.2, "h": 17.4, "r": 0.7},
+  "pockets": [
+    {"x": -22.2, "y": -7.8, "w": 13.2, "h": 15.6, "r": 0.55},
+    {"x": -6.6, "y": -7.8, "w": 13.2, "h": 15.6, "r": 0.55},
+    {"x": 9.0, "y": -7.8, "w": 13.2, "h": 15.6, "r": 0.55}
+  ],
+  "lettering": "slim",
+  "arch": 0,
+  "colors": {"face": "#121313", "print": "#d9dad4", "second": "#c2c4bd", "tick": "#d9dad4", "needle": "#ff7a1c", "bezel": "#1b1c1d", "rim": "#232527", "trim": "#aeb4b8", "backlight": "lime"},
+  "speed": {"x": 0, "y": 0.75, "r": 4.55, "from": 225, "to": -45, "w": 8.3, "h": 9.3, "plate": 3.7, "steps": 12, "minors": 5},
+  "dial": {"x": -15.6, "y": 0.75, "r": 4.55, "from": 225, "to": -45, "w": 8.3, "h": 9.3, "plate": 3.7, "horizon": {"x": -15.6, "y": 1.15, "r": 5.0}},
+  "small": [
+    {"name": "Top", "x": 15.6, "y": 0, "r": 4.0, "toward": "top", "sweep": 25, "slot": {"x": 15.6, "y": 5.05, "w": 5.8, "h": 2.9, "r": 0.25}},
+    {"name": "Right", "x": 15.6, "y": 0, "r": 3.45, "toward": "right", "sweep": 29, "slot": {"x": 20.25, "y": 0, "w": 2.5, "h": 5.8, "r": 0.25}},
+    {"name": "Bottom", "x": 15.6, "y": 0, "r": 4.0, "toward": "bottom", "sweep": 25, "slot": {"x": 15.6, "y": -5.05, "w": 5.8, "h": 2.9, "r": 0.25}},
+    {"name": "Left", "x": 15.6, "y": 0, "r": 3.45, "toward": "left", "sweep": 29, "slot": {"x": 10.95, "y": 0, "w": 2.5, "h": 5.8, "r": 0.25}}
+  ],
+  "center": {"x": 15.6, "y": 0, "w": 5.7, "h": 5.7, "r": 0.45},
+  "display": {"x": 0, "y": -4.25, "w": 4.7, "h": 0.95, "dark": true},
+  "readouts": [
+    {"shows": "speed", "x": 0, "y": -2.55, "w": 4.7, "h": 1.5},
+    {"shows": "clock", "x": -15.6, "y": -2.75, "w": 4.4, "h": 1.5, "with": "dial"},
+    {"shows": "trip", "x": -15.6, "y": -4.4, "w": 4.4, "h": 0.95, "with": "dial"},
+    {"shows": "heading", "x": -18.35, "y": -6.35, "w": 4.9, "h": 1.05, "with": "horizon"},
+    {"shows": "climb", "x": -12.85, "y": -6.35, "w": 4.9, "h": 1.05, "with": "horizon"}
+  ],
+  "note": {"x": 0, "y": -6.95, "w": 3, "h": 0.4},
+  "selector": {"x": 0, "y": -5.85, "w": 6.6, "h": 0.95},
+  "lamps": [
+    {"id": "lturn", "name": "Left Turn Signal", "icon": "left", "color": "#2fd862", "source": "left", "x": -7.8, "y": 6.4, "size": 1.25},
+    {"id": "beam", "name": "High Beam", "icon": "beam", "color": "#3f86ff", "source": "lights", "x": -7.8, "y": 3.8, "size": 1.12},
+    {"id": "check", "name": "Check Engine", "text": "CHECK|ENGINE", "color": "#ffa31a", "source": "thr", "x": -7.8, "y": 1.2, "size": 1.12, "flashInJump": true},
+    {"id": "overdrive", "name": "Overdrive", "text": "OVER|DRIVE", "color": "#ffa31a", "source": "overdrive", "x": -7.8, "y": -1.4, "size": 1.12},
+    {"id": "belt", "name": "Safety Belt", "icon": "belt", "color": "#ff3a2c", "source": "prox", "x": -7.8, "y": -4.0, "size": 1.12},
+    {"id": "rturn", "name": "Right Turn Signal", "icon": "right", "color": "#2fd862", "source": "right", "x": 7.8, "y": 6.4, "size": 1.25},
+    {"id": "brake", "name": "Brake", "icon": "brake", "color": "#ff3a2c", "source": "gear", "x": 7.8, "y": 3.8, "size": 1.25},
+    {"id": "batt", "name": "Charging System", "icon": "volt", "color": "#ff3a2c", "source": "pwr", "x": 7.8, "y": 1.2, "size": 1.12},
+    {"id": "airbag", "name": "Oil Pressure", "icon": "oil", "color": "#ff3a2c", "source": "hit", "x": 7.8, "y": -1.4, "size": 1.12},
+    {"id": "spare", "name": "Right Post, Bottom", "text": "MSL", "color": "#ff3a2c", "source": "misl", "x": 7.8, "y": -4.0, "size": 1.12},
+    {"id": "four", "name": "4x4", "text": "4x4", "color": "#ffa31a", "source": "decoup", "x": -7.8, "y": -6.5, "size": 1.12},
+    {"id": "low", "name": "Low Range", "text": "LOW|RANGE", "color": "#ffa31a", "source": "scm", "x": 7.8, "y": -6.5, "size": 1.12}
+  ],
+  "controls": [
+    {"does": "dim", "x": -23.42, "y": 5, "r": 0.62, "knob": true},
+    {"does": "light", "x": -23.42, "y": -5, "r": 0.72, "knob": true},
+    {"does": "select", "x": 23.42, "y": 5, "r": 0.5},
+    {"does": "trip", "x": 23.42, "y": -5, "r": 0.5}
+  ],
+  "engine": {"sound": "Big-Block V8", "cylinders": 8, "clatter": 0.05, "turbo": 0, "lope": 0.85, "idle": 620, "limit": 5200, "yellow": 4400, "redline": 4800, "max": 8, "step": 1, "minor": 0.2, "title": "RPM/100", "print": 10, "lines": [], "gears": [8, 16, 28, 42]},
+  "preset": "truck"
+}

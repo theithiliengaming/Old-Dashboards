@@ -12,6 +12,11 @@ A file that can't be used is listed in the app with the reason.
 1. Copy the dash closest to what you want and give it a new `id` (letters, digits and dashes) and `name`.
 2. Set `width` and `height`. Everything is placed in the dash's own units, with 0, 0 in the middle and y going up. Angles are in degrees: 0 is right, 90 is up.
 3. Place `speed`, `dial`, up to four `small` gauges, `display`, `selector`, `note`, `lamps` and `controls`. Everything in `DashDefinition.cs` can be set, and each setting is explained there.
+   - `pockets` gives separate framed openings instead of one panel. Lamps and controls outside them sit on the housing.
+   - A dial with `w` and `h` is square: its marks run around a box. `plate` adds a square plate and a metal knob.
+   - A small gauge with `toward` and a `slot` shows through a slot, its pivot hidden behind `center`.
+   - `readouts` are digital lines that always show the same thing: `speed`, `clock`, `trip`, `odo`, `heading` or `climb`.
+   - Any dash can show Flight Controls. The horizon takes the large dial's place, or `horizon` inside `dial`. The G ball needs a `center` plate.
 4. Run `dotnet run --project tests/Uplink.DashChecks`. It checks every dash in this folder.
 
 Don't use a maker's name, badge or logo. Describe the style instead, as in "Nineties Diesel Pickup".

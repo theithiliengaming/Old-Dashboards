@@ -11,6 +11,8 @@ public sealed class DashSetup
 {
 	public string[] Gauges { get; set; } = Array.Empty<string>();
 	public string Dial { get; set; } = "rpm";
+	/// <summary>The center plate shows the G ball.</summary>
+	public bool GBall { get; set; }
 	/// <summary>Lamp id to source id; lamps not listed keep the dash's own.</summary>
 	public Dictionary<string, string> Lamps { get; set; } = new();
 	public string Color { get; set; } = "green";
@@ -69,7 +71,7 @@ public sealed class DashSettings
 		if (!Setups.TryGetValue(d.Id, out DashSetup? s))
 		{
 			DashPreset p = DashSources.Presets.FirstOrDefault(x => x.Id == d.Preset) ?? DashSources.Presets[0];
-			Setups[d.Id] = s = new DashSetup { Gauges = p.Gauges.ToArray(), Dial = p.Dial, Color = d.Colors.Backlight };
+			Setups[d.Id] = s = new DashSetup { Gauges = p.Gauges.ToArray(), Dial = p.Dial, GBall = p.GBall, Color = d.Colors.Backlight };
 		}
 		if (s.Gauges.Length != 4) s.Gauges = DashSources.Presets[0].Gauges.ToArray();
 		return s;

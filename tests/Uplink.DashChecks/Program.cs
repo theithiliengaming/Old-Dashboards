@@ -186,6 +186,60 @@ foreach (DashDefinition d in library.All)
 	Check(j.SmallNeedles[0].At < .9, d.Id + ": with light speed numbers the gauges stay true");
 }
 
+// ---- the horizon and the G ball ----
+{
+	const double G = 9.80665;
+	DashReadings air = new() { Seated = true, Ship = "F", Power = true, Engines = true, Mode = 2, NearPlanet = true, G = 1 };
+	DashMotion Fly(double seconds, Func<double, DashReadings> at)
+	{
+		var m = new DashMotion();
+		for (int i = 0; i * .05 < seconds; i++) { m.Read(at(i * .05), .05); for (int k = 0; k < 3; k++) m.Step(.05 / 3); }
+		return m;
+	}
+	DashMotion level = Fly(3, _ => air with { Speed = 200 });
+	Check(Math.Abs(level.Pitch) < .1 && Math.Abs(level.Bank) < .1 && level.Flag < .01 && Math.Abs(level.BallX) + Math.Abs(level.BallY) < .01, "straight and level: wings level, ball in the middle, no flag");
+	Near(Fly(3, _ => air with { Speed = 200, Climb = 100 }).Pitch, 30, .5, "climbing at half the speed is 30 degrees nose up");
+	Near(Fly(3, _ => air with { Speed = 200, Climb = -200 }).Pitch, -90, .5, "straight down is 90 degrees");
+	// A turn at 100 m/s that needs 45 degrees of bank: v x rate = g. It crosses north on the way.
+	double rate = G / 100 * 180 / Math.PI;
+	DashMotion right = Fly(6, t => air with { Speed = 100, G = 1.41, Heading = (340 + rate * t) % 360 }), left = Fly(6, t => air with { Speed = 100, G = 1.41, Heading = (20 - rate * t + 360) % 360 });
+	Near(right.Bank, 45, 1, "a right turn banks right"); Near(left.Bank, -45, 1, "and a left turn left");
+	Check(right.BallX < -.1 && left.BallX > .1 && Math.Abs(right.BallY) < .01, "the ball rolls to the outside of the turn");
+	Near(right.BallX, -1.0 / 8, .005, "by as much as the turn pulls");
+	DashMotion push = Fly(2, t => air with { Speed = 50 + 2 * G * t, G = 2 }), stop = Fly(2, t => air with { Speed = 200 - 2 * G * t, G = 2 });
+	Near(push.BallY, -2.0 / 8, .01, "speeding up pushes it back"); Near(stop.BallY, 2.0 / 8, .01, "braking throws it forward");
+	Near(push.Ring, 2.0 / 8, .01, "the ring is the game's own G");
+	Check(Fly(2, _ => air with { Speed = 200, NearPlanet = false }) is { Flag: > .99, Pitch: < .01 }, "no up or down in space: the OFF flag is out");
+	Check(Fly(2, _ => air with { Speed = 200, NearPlanet = false, Pitch = 12, Bank = -170 }) is { Flag: < .01 } real && Math.Abs(real.Pitch - 12) < .1 && Math.Abs(real.Bank + 170) < .1, "real angles are used when they're known");
+	DashMotion leap = Fly(3, t => air with { Speed = t < 1 ? 200 : 2e8, Quantum = t < 1 ? 2 : 4, G = 1 });
+	Check(Math.Abs(leap.BallX) + Math.Abs(leap.BallY) + leap.Ring < .01, "a quantum jump doesn't throw the ball");
+	DashMotion wild = Fly(3, t => air with { Speed = t % .2 < .1 ? 0 : 900, Heading = t % .3 < .15 ? 10 : 190, G = 50, Climb = 5000 });
+	Check(Math.Sqrt(wild.BallX * wild.BallX + wild.BallY * wild.BallY) <= 1.0001 && wild.Ring <= 1 && double.IsFinite(wild.Bank), "nonsense stays inside the glass");
+	Check(Fly(4, t => air with { Ground = true, Speed = 30, Heading = 20 * t % 360, Climb = 3 }) is { Full: 2 } truck2 && Math.Abs(truck2.Bank) < .1 && truck2.Pitch > 5, "a truck on a hill shows the hill, and doesn't bank in corners");
+}
+
+{
+	double s30 = Math.Sin(Math.PI / 6), c30 = Math.Cos(Math.PI / 6);
+	Check(DashMotion.FromUp(0, s30, c30) is var (p1, b1) && Math.Abs(p1 - 30) < 1e-6 && Math.Abs(b1) < 1e-6, "up ahead of you is nose up");
+	Check(DashMotion.FromUp(-s30, 0, c30) is var (p2, b2) && Math.Abs(p2) < 1e-6 && Math.Abs(b2 - 30) < 1e-6, "up to your left is banked right");
+	Check(DashMotion.FromUp(0, 0, -1) is var (_, b3) && Math.Abs(Math.Abs(b3) - 180) < 1e-6 && DashMotion.FromUp(0, 0, 0) is null, "upside down, and nothing known");
+}
+
+// ---- the seventies pickup ----
+{
+	DashDefinition d = library.Find("seventies-pickup");
+	var e = new DashEngine(d, new DashSettings());
+	Check(d.Id == "seventies-pickup" && e.Preset?.Id == "truck" && !e.ShowsHorizon && !e.ShowsGBall, "it starts as a stock truck");
+	foreach (DashPreset p in DashSources.Presets) { e.Use(p); Check(e.Preset == p && e.Settings.ShipNames == p.ShipNames && e.ShowsHorizon == (p.Id == "flight") && e.ShowsGBall == (p.Id == "flight"), "layout: " + p.Name); }
+	Check(d.Readouts.Count(e.Shown) == 3 && e.Readout("heading").Word == "HDG", "the horizon brings heading and climb with it");
+	e.Use(DashSources.Presets[1]);
+	Check(d.Readouts.Count(e.Shown) == 3 && e.Readout("clock").Text.Contains(':'), "the tachometer brings the clock and trip");
+	for (int i = 0; i < 40; i++) e.Read(new DashReadings { Seated = true, Ship = "T", Ground = true, Power = true, Engines = true, Speed = 20 }, .05);
+	Near(e.SpeedStep, 10, .01, "120 on the speedometer for a truck");
+	Check(DashEngine.Angle(d.Small[0], 0) > 90 && DashEngine.Angle(d.Small[1], 0) < 0 && DashEngine.Angle(d.Small[2], 0) < 270 && DashEngine.Angle(d.Small[3], 0) > 180, "low is left on the flat gauges and down on the tall ones");
+	foreach (LampSpec l in d.Lamps) Check(Math.Abs(Math.Abs(l.X) - 7.8) < .01, "lamp on a post: " + l.Id);
+}
+
 // ---- hotkeys ----
 {
 	Check(DashKeys.Actions.All(a => DashKeys.Parse(a.Usual, out _) is { Key: not 0 } k && k.Text == a.Usual) && DashKeys.Actions.Select(a => a.Usual).Distinct().Count() == DashKeys.Actions.Count, "every hotkey is a good one, and no two are the same");

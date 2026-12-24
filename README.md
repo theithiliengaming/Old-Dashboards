@@ -2,7 +2,7 @@
 
 Old-school car and truck dashboards for Star Citizen, driven by the game's own telemetry. Working gauges, warning lamps, an odometer, a backlight and an engine you can hear. Put one on a spare monitor, a touchscreen strip, or along the bottom of the game.
 
-**Dashes so far:** Nineties Diesel Pickup, Eighties Sport Coupe.
+**Dashes so far:** Nineties Diesel Pickup, Seventies Pickup, Eighties Sport Coupe. Each can be shown as a stock dash, with ship labels, or as flight controls with an artificial horizon.
 
 ## Download
 

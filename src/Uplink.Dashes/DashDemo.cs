@@ -14,7 +14,7 @@ public sealed class DashDemo
 	private static readonly double[] StartSpeed = { 0, 0, 0, 60, 200, 220, 900, 240 };
 	private static readonly double Total = Parts.Sum(p => p.Seconds);
 
-	private double _t = 46, _speed = 180, _fuel = .86, _boost = 1, _hull = 1;
+	private double _heading = 40, _t = 46, _speed = 180, _fuel = .86, _boost = 1, _hull = 1;
 	private readonly double[] _shield = { 1, 1, 1, 1 };
 
 	public void Jump(int part)
@@ -61,15 +61,20 @@ public sealed class DashDemo
 		_boost = Math.Clamp(_boost + (boost ? -.24 : .09) * dt, 0, 1);
 		_fuel = Math.Max(.05, _fuel - dt * (boost ? .004 : .0012));
 		if (!fight || t < 3 || t is > 8 and < 13 || t > 17) for (int i = 0; i < 4; i++) _shield[i] = Math.Min(1, _shield[i] + dt * .12);
+		// Something to fly by: turns and climbs near the ground, and a dogfight's hard turns.
+		double rate = rover ? 16 * Math.Sin(t * .9) : takeoff ? t > 6 ? 5 : 0 : p == 3 ? 7 * Math.Sin(t * .97) : fight ? 8 * Math.Sin(t * .8) : land && t < 11 ? -9 * Math.Sin(t * .57) : 0;
+		double slope = takeoff ? t > 4 ? .5 * Math.Min(1, (t - 4) / 2) : 0 : p == 3 ? .34 * Math.Sin(t * .75) : fight ? .5 * Math.Sin(t * .55) : land ? t < 11 ? -.2 : 0 : hill;
+		if (quantum != 4) _heading = (_heading + rate * dt + 360) % 360;
+		double turning = _speed * rate * Math.PI / 180 / 9.81;
 		int gear = rover ? 0 : start || (takeoff && t < 4) || (land && t > 11) ? 3 : takeoff && t < 6 ? 4 : land && t > 9 ? 2 : 1;
 		bool travel = quantum == 4;
 		return new DashReadings
 		{
 			Seated = true, Ship = rover ? "DEMO_ROVER" : "DEMO_SHIP", Ground = rover, Power = on, Engines = engines, Speed = _speed,
-			Hydrogen = engines ? _fuel : 0, QuantumFuel = .71, G = fight ? 1 + 4.5 * Math.Abs(Math.Sin(t * 1.1)) + (boost ? 2.5 : 0) : 1,
+			Hydrogen = engines ? _fuel : 0, QuantumFuel = .71, G = p is 3 or 4 ? Math.Sqrt(1 + turning * turning) + (boost ? 1.5 : 0) : rover ? Math.Sqrt(1 + turning * turning) : 1,
 			BoostOutput = boost ? 1 : 0, BoostOn = boost, Boost = engines && !rover ? _boost : 0,
 			Height = rover || start ? 1.4 : takeoff ? 1.4 + t * t * 4 : land ? Math.Max(1.4, (17 - t) * 40) : null,
-			Climb = _speed * hill, Air = p < 3 || land ? 1.1 : 0, Heading = _t * 3 % 360, Hull = _hull, HasShield = true, Shield = on ? _shield.Average() : 0, Faces = on ? (double[])_shield.Clone() : new double[4],
+			Climb = _speed * slope, NearPlanet = p <= 4 || land, Air = p < 3 || land ? 1.1 : 0, Heading = _heading, Hull = _hull, HasShield = true, Shield = on ? _shield.Average() : 0, Faces = on ? (double[])_shield.Clone() : new double[4],
 			Landed = start || (takeoff && t < 2.5) || (land && t > 17), Gear = gear, Vtol = (takeoff && t > 2) || (land && t > 8) ? 3 : 1,
 			Coupled = !(fight && t is > 6 and < 12), GSafe = !(fight && t > 10), Lights = !start && !land, Mode = rover ? 0 : mode, Quantum = quantum, Spool = jump ? 1 : nav ? t / 15 : 0,
 			QuantumEta = travel ? 15 - t : null, QuantumLeft = travel ? 1.35e9 * Math.Pow((15 - t) / 10, 3) : null,

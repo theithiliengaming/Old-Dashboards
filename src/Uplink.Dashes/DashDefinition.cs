@@ -30,6 +30,10 @@ public sealed record DashDefinition
 	/// <summary>The opening in the bezel that shows the flat panel.</summary>
 	public BoxSpec Panel { get; init; } = new();
 	public BoxSpec Bezel { get; init; } = new();
+	/// <summary>Separate openings side by side, each with its own frame, instead of one panel.</summary>
+	public IReadOnlyList<BoxSpec> Pockets { get; init; } = Array.Empty<BoxSpec>();
+	/// <summary>"slim" for tall, narrow lettering; otherwise wide.</summary>
+	public string Lettering { get; init; } = "";
 	/// <summary>How far the rim's top edge arches up in the middle.</summary>
 	public double Arch { get; init; }
 	public DashColors Colors { get; init; } = new();
@@ -37,7 +41,11 @@ public sealed record DashDefinition
 	public DialSpec Dial { get; init; } = new();
 	/// <summary>Up to four small gauges, in the order the presets fill them.</summary>
 	public IReadOnlyList<SmallSpec> Small { get; init; } = Array.Empty<SmallSpec>();
+	/// <summary>A square plate in the middle of the small gauges. It can hold the G ball.</summary>
+	public BoxSpec Center { get; init; } = new();
 	public BoxSpec Display { get; init; } = new();
+	/// <summary>Extra digital lines that always show the same thing.</summary>
+	public IReadOnlyList<ReadoutSpec> Readouts { get; init; } = Array.Empty<ReadoutSpec>();
 	public BoxSpec Selector { get; init; } = new();
 	/// <summary>Centre of the amber line (QUANTUM, SPEED x10).</summary>
 	public BoxSpec Note { get; init; } = new();
@@ -54,6 +62,7 @@ public sealed record DashDefinition
 		if (Name.Length == 0) return "it has no name";
 		if (!(Width is > 5 and < 500) || !(Height is > 2 and < 500)) return "its width or height is missing or out of range";
 		if (Speed.R <= 0) return "it has no speedometer";
+		if (Speed.Steps is < 4 or > 20 || Speed.Minors is < 1 or > 10) return "its speedometer needs 4 to 20 steps, with 1 to 10 marks each";
 		if (Small.Count > 4) return "it has more than four small gauges";
 		if (Lamps.Select(l => l.Id).Distinct().Count() != Lamps.Count) return "two lamps share an id";
 		if (Engine.Redline <= 0 || Engine.Limit <= Engine.Idle || Engine.Step <= 0 || Engine.Minor <= 0) return "its engine numbers don't add up";
@@ -63,7 +72,17 @@ public sealed record DashDefinition
 	}
 }
 
-public sealed record BoxSpec { public double X { get; init; } public double Y { get; init; } public double W { get; init; } public double H { get; init; } public double R { get; init; } }
+public sealed record BoxSpec { public double X { get; init; } public double Y { get; init; } public double W { get; init; } public double H { get; init; } public double R { get; init; } /// <summary>A display with lit digits on black glass.</summary>
+	public bool Dark { get; init; } }
+
+/// <summary>A fixed digital line, centred on X, Y: speed, clock, trip, odo, heading or climb.</summary>
+public sealed record ReadoutSpec
+{
+	public string Shows { get; init; } = "";
+	public double X { get; init; } public double Y { get; init; } public double W { get; init; } public double H { get; init; }
+	/// <summary>"dial" shows it only while the large dial is a dial, "horizon" only while it's the horizon; empty is always.</summary>
+	public string With { get; init; } = "";
+}
 
 public sealed record DashColors
 {
@@ -74,15 +93,35 @@ public sealed record DashColors
 	public string Needle { get; init; } = "#f4f1ea";
 	public string Bezel { get; init; } = "#2b2c2d";
 	public string Rim { get; init; } = "#3a3d40";
+	/// <summary>Metal frames around pockets, plates and the horizon.</summary>
+	public string Trim { get; init; } = "#b4b9bd";
 	/// <summary>Backlight the dash starts with (<see cref="DashSources.Colors"/>).</summary>
 	public string Backlight { get; init; } = "green";
 }
 
-/// <summary>A big round dial. From and To are the angles of zero and full.</summary>
-public sealed record DialSpec { public double X { get; init; } public double Y { get; init; } public double R { get; init; } public double From { get; init; } = 214; public double To { get; init; } = -25; }
+/// <summary>A big dial. From and To are the angles of zero and full.</summary>
+public sealed record DialSpec
+{
+	public double X { get; init; } public double Y { get; init; } public double R { get; init; } public double From { get; init; } = 214; public double To { get; init; } = -25;
+	/// <summary>Set for a square dial: the marks run around a box this wide and high. R is then how far the needle reaches.</summary>
+	public double W { get; init; } public double H { get; init; }
+	/// <summary>Speedometer: numbers from zero to full, and marks to each.</summary>
+	public int Steps { get; init; } = 9; public int Minors { get; init; } = 2;
+	/// <summary>Side of the square plate around the pivot, or 0. With one, the needle turns on a metal knob.</summary>
+	public double Plate { get; init; }
+	/// <summary>Where the horizon goes when this dial shows one; by default in the dial's own place.</summary>
+	public BoxSpec? Horizon { get; init; }
+	public bool Square => W > 0;
+}
 
 /// <summary>A small arc gauge. Up: the needle points up from a pivot at the bottom; otherwise it hangs from the top.</summary>
-public sealed record SmallSpec { public string Name { get; init; } = ""; public double X { get; init; } public double Y { get; init; } public double R { get; init; } public bool Up { get; init; } public double Sweep { get; init; } = 31; }
+public sealed record SmallSpec { public string Name { get; init; } = ""; public double X { get; init; } public double Y { get; init; } public double R { get; init; } public bool Up { get; init; } public double Sweep { get; init; } = 31;
+	/// <summary>Set for a gauge seen through a slot, its pivot hidden: which way it points from X, Y (top, right, bottom, left). R is how far out its scale is.</summary>
+	public string Toward { get; init; } = "";
+	/// <summary>The slot, centred on X, Y.</summary>
+	public BoxSpec Slot { get; init; } = new();
+	internal double Mid => Toward switch { "top" => 90, "left" => 180, "bottom" => 270, _ => 0 };
+	internal bool Flip => Toward is "right" or "bottom"; }
 
 public sealed record LampSpec
 {
@@ -120,6 +159,9 @@ public sealed record EngineSpec
 	public double Step { get; init; } = 1;
 	public double Minor { get; init; } = .25;
 	public string[] Lines { get; init; } = { "x 1000" };
+	public string Title { get; init; } = "RPM";
+	/// <summary>What the printed numbers are multiplied by: 10 for a face marked RPM/100.</summary>
+	public double Print { get; init; } = 1;
 	/// <summary>Ground vehicles: metres per second in each gear at about 70% of full revs. An automatic with this many gears.</summary>
 	public double[] Gears { get; init; } = { 7, 13, 22, 34, 52 };
 	public int Cylinders { get; init; } = 8;

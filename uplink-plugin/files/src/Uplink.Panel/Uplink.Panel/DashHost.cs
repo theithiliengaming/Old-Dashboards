@@ -1,5 +1,6 @@
 using System.IO;
 using Uplink.Contracts;
+using Uplink.Dashes;
 using Uplink.Dashes.App;
 using Uplink.Dashes.Views;
 using Uplink.Telemetry;
@@ -25,9 +26,18 @@ public static class DashHost
 			() => GameTelemetryHub.Current?.Status ?? TelemetryStatus.Off,
 			() => GameTelemetryHub.Current?.StatusText ?? "Game telemetry is off - switch it on in the Telemetry tab ▸ Connection",
 			() => GameTelemetryHub.Current?.Latest,
-			() => GameTelemetryHub.Current?.Fields() ?? System.Array.Empty<TelemetryField>());
+			() => GameTelemetryHub.Current?.Fields() ?? System.Array.Empty<TelemetryField>()) { Attitude = Fresh };
 		string own = UserData.In("dashes");
 		try { Directory.CreateDirectory(own); } catch (System.Exception ex) when (ex is IOException or System.UnauthorizedAccessException) { }
 		return new DashSession(UserData.In("dashes.json"), own, UserData.In("dash-sounds"), feed.Next);
 	}
+
+	private static (double Pitch, double Bank)? _view;
+	private static long _viewAt;
+
+	/// <summary>The view's real pitch and bank, from Uplink's position reading, for the artificial horizon. Null when it isn't known.</summary>
+	public static void View(double right, double ahead, double above) { _view = DashMotion.FromUp(right, ahead, above); _viewAt = System.Environment.TickCount64; }
+
+	/// <summary>Only while position reading is fresh; after that the dash works pitch and bank out from telemetry again.</summary>
+	private static (double Pitch, double Bank)? Fresh() => System.Environment.TickCount64 - _viewAt < 2500 ? _view : null;
 }

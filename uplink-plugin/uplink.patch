@@ -1,5 +1,20 @@
+diff --git a/src/Uplink.Panel/Uplink.Panel.ViewModels/NavigationViewModel.cs b/src/Uplink.Panel/Uplink.Panel.ViewModels/NavigationViewModel.cs
+index c949601..e727a56 100644
+--- a/src/Uplink.Panel/Uplink.Panel.ViewModels/NavigationViewModel.cs
++++ b/src/Uplink.Panel/Uplink.Panel.ViewModels/NavigationViewModel.cs
+@@ -712,6 +712,10 @@ public sealed class NavigationViewModel : ObservableObject
+ 		Vec3 north = NavMapProjection.Unproject(at, 0.0, 1.0, Vec.Length(at));
+ 		Vec3 delta = Vec.Sub(frame.LocalToGlobal(north, here.TimestampUtc), frame.LocalToGlobal(at, here.TimestampUtc));
+ 		Vec3 cam = ScreenProjection.ToCameraAxes(delta, pitch, here.Roll.GetValueOrDefault(), yaw);
++		// Straight up, seen through the camera: the view's real pitch and bank, for the Dashes plugin's artificial horizon.
++		Vec3 above = Vec.Sub(frame.LocalToGlobal(new Vec3(at.X + at.X / Vec.Length(at), at.Y + at.Y / Vec.Length(at), at.Z + at.Z / Vec.Length(at)), here.TimestampUtc), frame.LocalToGlobal(at, here.TimestampUtc));
++		Vec3 up = ScreenProjection.ToCameraAxes(above, pitch, here.Roll.GetValueOrDefault(), yaw);
++		if (here.Roll.HasValue) DashHost.View(up.X, up.Y, up.Z);
+ 		if (Math.Abs(cam.X) + Math.Abs(cam.Y) < 1e-9) return null;
+ 		return NavMapHeading.CameraHeading(at, north, Math.Atan2(cam.X, cam.Y) * 180.0 / Math.PI);
+ 	}
 diff --git a/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs b/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs
-index 4f32d55..e628c27 100644
+index 1adbc92..24ab145 100644
 --- a/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs
 +++ b/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs
 @@ -782,6 +782,7 @@ public sealed class AppShell : UserControl

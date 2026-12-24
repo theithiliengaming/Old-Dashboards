@@ -29,6 +29,11 @@ public sealed record DashReadings
 	public double? Height { get; init; }
 	/// <summary>Climb (+) or descent, metres per second: with the speed it gives the slope.</summary>
 	public double Climb { get; init; }
+	/// <summary>Close enough to a planet for up and down to mean something.</summary>
+	public bool NearPlanet { get; init; }
+	/// <summary>Real pitch (nose up) and bank (right wing down) in degrees, when something other than the telemetry knows them.</summary>
+	public double? Pitch { get; init; }
+	public double? Bank { get; init; }
 	public double Air { get; init; }
 	public double Heading { get; init; }
 	public double Hull { get; init; }
@@ -102,7 +107,7 @@ public sealed record DashReadings
 			Power = power, Engines = engines,
 			Speed = Math.Abs(Z(I + "speed")), Hydrogen = F(I + "hydrogen_fuel"), QuantumFuel = F(I + "quantum_fuel"), G = Math.Abs(Z(I + "g_meter.current")),
 			BoostOutput = F(I + "boost.output"), Boost = F(I + "boost.reserves"), BoostOn = B(I + "boost.engaged"),
-			Height = N(I + "radar_altitude"), Climb = Z(I + "vertical_speed_indicator"), Air = Z(I + "atmospheric_density"), Heading = Z(I + "heading"),
+			Height = N(I + "radar_altitude"), Climb = Z(I + "vertical_speed_indicator"), NearPlanet = N(I + "altitude") != null, Air = Z(I + "atmospheric_density"), Heading = Z(I + "heading"),
 			Hull = seated ? Math.Clamp(N(V + "health") ?? 1, 0, 1) : 0, HasShield = N(V + "shields.level") != null, Shield = F(V + "shields.level"), Faces = faces,
 			Landed = B(V + "flight.state.is_landed"), Gear = (int)Z(V + "flight.state.gear"), Vtol = (int)Z(V + "flight.state.vtol"),
 			Coupled = N(V + "flight.settings.ifcs_coupled.enabled") != 0, GSafe = N(V + "flight.settings.ifcs_g_safe.enabled") != 0,

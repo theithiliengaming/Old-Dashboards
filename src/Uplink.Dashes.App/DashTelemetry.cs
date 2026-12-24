@@ -18,6 +18,8 @@ public sealed class DashTelemetry
 	private readonly Func<TelemetrySnapshot?> _latest;
 	private readonly Func<IReadOnlyList<TelemetryField>> _fields;
 	private TelemetrySnapshot? _seen;
+	/// <summary>Real pitch and bank, when the host has them (Uplink's screen reader).</summary>
+	public Func<(double Pitch, double Bank)?>? Attitude { get; init; }
 	private long _sampled;
 	private string _said = "";
 
@@ -57,6 +59,8 @@ public sealed class DashTelemetry
 		else if (ReferenceEquals(now, _seen)) return new DashFeed(null, null, _said);
 		_seen = now;
 		DashReadings r = Read(_fields());
+		// Away from a planet there's no up or down, whatever the camera says.
+		if (r.NearPlanet && Attitude?.Invoke() is var (pitch, bank)) r = r with { Pitch = pitch, Bank = bank };
 		_said = _words() + $". {(now.Vehicle.Name.Length > 0 ? now.Vehicle.Name : "Vehicle")}: {r.Speed:0} m/s, power {(r.Power ? "on" : "off")}, engines {(r.Engines ? "on" : "off")}.";
 		return new DashFeed(r, null, _said);
 	}

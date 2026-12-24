@@ -105,6 +105,8 @@ public sealed class DashFont
 	public static readonly DashFont Dial = Load("dial");
 	/// <summary>Barlow SemiBold: warning lamps.</summary>
 	public static readonly DashFont Lamp = Load("lamp");
+	/// <summary>Antonio SemiBold: the tall, narrow numbers of seventies dials.</summary>
+	public static readonly DashFont Slim = Load("slim");
 
 	private readonly Dictionary<char, (double Advance, DashPath Path)> _glyphs = new();
 	private readonly double _cap;

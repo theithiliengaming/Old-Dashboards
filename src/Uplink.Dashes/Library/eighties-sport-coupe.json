@@ -11,7 +11,7 @@
   "arch": 0.3,
   "colors": { "face": "#101112", "print": "#eceae2", "second": "#c4c1b6", "tick": "#e8a33a", "needle": "#ff5a2a", "bezel": "#1d1e1f", "rim": "#303133", "backlight": "amber" },
   "speed": { "x": 11.6, "y": 0.2, "r": 4.75, "from": 225, "to": -45 },
-  "dial": { "x": -11.6, "y": 0.2, "r": 4.75, "from": 225, "to": -45 },
+  "dial": { "x": -11.6, "y": 0.2, "r": 4.75, "from": 225, "to": -45, "horizon": { "x": -11.6, "y": 1.05, "r": 4.2 } },
   "small": [
     { "name": "Top left", "x": -2.55, "y": 5.3, "r": 2.75 },
     { "name": "Top right", "x": 2.55, "y": 5.3, "r": 2.75 },

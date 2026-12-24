@@ -154,6 +154,22 @@ public sealed class DashEngine
 	/// <summary>Leave the shivering out (the player asked for less motion).</summary>
 	public bool Calm { get; set; }
 
+	/// <summary>Pitch, bank and G for the horizon and the G ball.</summary>
+	public DashMotion Motion { get; } = new();
+	public bool ShowsHorizon => Setup.Dial == DashSources.Horizon && Dash.Dial.R > 0;
+	public bool ShowsGBall => Setup.GBall && Dash.Center.W > 0;
+
+	/// <summary>Sets every gauge at once.</summary>
+	public void Use(DashPreset p)
+	{
+		(Setup.Gauges, Setup.Dial, Setup.GBall) = (p.Gauges.ToArray(), p.Dial, p.GBall);
+		Settings.ShipNames = p.ShipNames;
+		Touch();
+	}
+
+	/// <summary>The preset showing now, or null when the player has mixed their own.</summary>
+	public DashPreset? Preset => DashSources.Presets.FirstOrDefault(p => p.Dial == Setup.Dial && p.Gauges.SequenceEqual(Setup.Gauges) && (Dash.Center.W <= 0 || p.GBall == Setup.GBall));
+
 	private double _clock, _bulbCheck, _over, _held, _heldAt;
 	private int _range = 1;
 	private string _topKey = "", _drawn = "";
@@ -186,7 +202,7 @@ public sealed class DashEngine
 		get
 		{
 			EngineSpec e = Dash.Engine;
-			var rpm = new DialSource("rpm", "RPM, simulated from thrust", "RPM", e.Lines, e.Max, e.Step, e.Minor, (e.Yellow / 1000, e.Redline / 1000), (e.Redline / 1000, e.Max), x => x.Sim.Rpm / 1000);
+			var rpm = new DialSource("rpm", "RPM, simulated from thrust", e.Title, e.Lines, e.Max, e.Step, e.Minor, (e.Yellow / 1000, e.Redline / 1000), (e.Redline / 1000, e.Max), x => x.Sim.Rpm / 1000);
 			return DashSources.Dials.Prepend(rpm).ToList();
 		}
 	}
@@ -209,6 +225,7 @@ public sealed class DashEngine
 		if (r.Power && !had) _bulbCheck = 2.2;                                      // every lamp lights when the key turns
 		dt = Math.Clamp(dt, 0, .5);
 		Sim.Step(r, Dash.Engine, dt);
+		Motion.Read(r, dt);
 		if (r.Seated && !r.Traveling && r.Speed < 3e6) { Settings.Odometer += r.Speed * dt; Settings.Trip += r.Speed * dt; }
 		Fit(dt);
 	}
@@ -223,14 +240,14 @@ public sealed class DashEngine
 		string key = Now.Seated ? (Now.Ship.Length > 0 ? Now.Ship : "?") + "|" + (Now.Ground ? "G" : Now.Mode == 1 ? "NAV" : "SCM") : _topKey;
 		double start = key.EndsWith("|G", StringComparison.Ordinal) ? 40 : key.EndsWith("NAV", StringComparison.Ordinal) ? 1350 : 270;
 		bool known = Settings.TopSpeeds.TryGetValue(key, out double top);
-		double Full() => Settings.Scale == "step" ? 10 : FitStep((Settings.TopSpeeds.TryGetValue(key, out double t) ? t * 1.03 : start) * u);
+		double Full() => Settings.Scale == "step" ? 10 : FitStep((Settings.TopSpeeds.TryGetValue(key, out double t) ? t * 1.03 : start) * u, Numbers);
 		if (key != _topKey)
 		{
 			_topKey = key;
 			_held = 0;
-			_over = v * u > Full() * 9 ? 12 : 0;                                      // slowing down out of NAV isn't SCM speed
+			_over = v * u > Full() * Numbers ? 12 : 0;                                      // slowing down out of NAV isn't SCM speed
 		}
-		if (_over > 0) _over = v * u <= Full() * 9 ? 0 : _over - dt;
+		if (_over > 0) _over = v * u <= Full() * Numbers ? 0 : _over - dt;
 		else if (Now.Seated && Now.Quantum is not (4 or 5) && v < 5000)
 		{
 			if (v > (known ? top : start) * 1.002) Settings.TopSpeeds[key] = v;
@@ -241,11 +258,13 @@ public sealed class DashEngine
 				if (_held > 4) Settings.TopSpeeds[key] = v;
 			}
 		}
-		(double step, string unit) = LightDial ? (.1, "C") : (Full(), UseMph ? "MPH" : "M/S");
+		(double step, string unit) = LightDial ? (.9 / Numbers, "C") : (Full(), UseMph ? "MPH" : "M/S");
 		if (step != SpeedStep || unit != SpeedUnit) { SpeedStep = step; SpeedUnit = unit; Changed = true; }
 	}
 
-	private static double FitStep(double full) => Array.Find(Steps, s => s * 9 >= full) is double s and > 0 ? s : Steps[^1];
+	/// <summary>Numbers printed on this speedometer after zero.</summary>
+	private int Numbers => Dash.Speed.Steps;
+	private static double FitStep(double full, int numbers) => Array.Find(Steps, s => s * numbers >= full) is double s and > 0 ? s : Steps[^1];
 
 	public void ForgetTopSpeeds() { Settings.TopSpeeds.Clear(); _topKey = ""; Touch(); }
 
@@ -268,8 +287,8 @@ public sealed class DashEngine
 		int i = Settings.Scale == "step" ? Math.Max(0, Array.IndexOf(ranges, _range)) : 0;
 		if (Settings.Scale == "step")
 		{
-			while (i < 2 && v > 90 * ranges[i]) i++;
-			while (i > 0 && v < 90 * ranges[i - 1] * .85) i--;
+			while (i < 2 && v > 10 * Numbers * ranges[i]) i++;
+			while (i > 0 && v < 10 * Numbers * ranges[i - 1] * .85) i--;
 		}
 		_range = ranges[i];
 		Note = Now.Traveling ? "QUANTUM" : _range > 1 ? "SPEED x" + _range : "";
@@ -286,8 +305,10 @@ public sealed class DashEngine
 			if (tremble != SmallNeedles[s].Shiver) { SmallNeedles[s].Shiver = tremble; moved = true; }
 		}
 		DialSource d = Dial;
-		moved |= DialNeedle.Step(live || d.Player || (Testing && d.Id == "rpm") ? Safe(d.Value(this) / d.Max) : 0, dt);
-		moved |= SpeedNeedle.Step(!Now.Seated ? 0 : Pinned ? 1.02 : Safe(LightDial ? Now.Speed / LightSpeed / .9 : v / (SpeedStep * 9 * _range)), dt);
+		// An engine that redlines well short of the numbers still goes hard over in a jump.
+		bool over = Pinned && live && d.Id == "rpm" && Dash.Engine.Limit / 1000 < Dash.Engine.Max * .8;
+		moved |= DialNeedle.Step(over ? 1.02 : live || d.Player || (Testing && d.Id == "rpm") ? Safe(d.Value(this) / d.Max) : 0, dt);
+		moved |= SpeedNeedle.Step(!Now.Seated ? 0 : Pinned ? 1.02 : Safe(LightDial ? Now.Speed / LightSpeed / .9 : v / (SpeedStep * Numbers * _range)), dt);
 
 		// Quantum: hard against the top, shivering.
 		double a = 0, b = 0;
@@ -312,7 +333,9 @@ public sealed class DashEngine
 		}
 		foreach (string k in Pressed.Keys.ToList()) if (Pressed[k] > 0) { Pressed[k] = Math.Max(0, Pressed[k] - dt); moved = true; }
 		if (!Now.Traveling) _skipDistance = false;
+		if (Motion.Step(dt) && (ShowsHorizon || ShowsGBall)) moved = true;
 		string words = string.Join('|', DisplayText()) + Note + Selector;
+		foreach (ReadoutSpec q in Dash.Readouts) if (Shown(q)) words += '|' + Readout(q.Shows).Text;
 		if (words != _drawn) { _drawn = words; moved = true; }
 		return moved;
 	}
@@ -330,6 +353,26 @@ public sealed class DashEngine
 
 	/// <summary>A jump brings the distance up by itself; Select puts something else there until the jump ends.</summary>
 	public int Page => Now.Traveling && Now.QuantumLeft != null && !_skipDistance ? DistancePage : Settings.Display;
+
+	public bool Shown(ReadoutSpec q) => q.With.Length == 0 || q.With == (ShowsHorizon ? "horizon" : "dial");
+
+	/// <summary>What a fixed digital line says: its number, and a small word beside it.</summary>
+	public (string Text, string Word) Readout(string shows)
+	{
+		CultureInfo ci = CultureInfo.InvariantCulture;
+		bool on = Now.Seated && Now.Power;
+		double per = UseMph ? 1609.344 : 1000;
+		switch (shows)
+		{
+			case "clock": return (DateTime.Now.ToString("H:mm", ci), "");
+			case "trip": return ((Settings.Trip / per % 1e5).ToString("00000.0", ci), UseMph ? "MI" : "KM");
+			case "odo": return ((Settings.Odometer / per % 1e6).ToString("000000.0", ci), UseMph ? "MI" : "KM");
+			case "speed": return !on ? ("--", "") : Now.Speed >= 3e6 ? ((Now.Speed / LightSpeed).ToString("0.00", ci), "C") : ((Now.Speed * (UseMph ? Mph : 1)).ToString("0", ci), UseMph ? "MPH" : "M/S");
+			case "heading": return (on ? ((int)Math.Round(Now.Heading) % 360).ToString("000", ci) : "---", "HDG");
+			case "climb": return (on && Motion.Level ? Math.Clamp(Now.Climb, -999, 999).ToString("+0;-0;0", ci) : "---", "CLIMB");
+			default: return ("", "");
+		}
+	}
 
 	/// <summary>Label, number, unit. With a <see cref="Message"/>, that alone in the middle.</summary>
 	public string[] DisplayText()
@@ -390,5 +433,5 @@ public sealed class DashEngine
 
 	/// <summary>Where a needle points, in degrees.</summary>
 	public static double Angle(DialSpec d, double at) => d.From + (d.To - d.From) * Math.Clamp(at, -.012, 1.02);
-	public static double Angle(SmallSpec s, double at) => s.Up ? 90 + s.Sweep - 2 * s.Sweep * at : 270 - s.Sweep + 2 * s.Sweep * at;
+	public static double Angle(SmallSpec s, double at) => s.Toward.Length > 0 ? s.Mid + (s.Flip ? -1 : 1) * (s.Sweep - 2 * s.Sweep * at) : s.Up ? 90 + s.Sweep - 2 * s.Sweep * at : 270 - s.Sweep + 2 * s.Sweep * at;
 }
