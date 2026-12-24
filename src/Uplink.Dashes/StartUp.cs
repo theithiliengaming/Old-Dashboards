@@ -2,56 +2,67 @@ using System;
 
 namespace Uplink.Dashes;
 
+/// <summary>How cold the engine is when the key turns.</summary>
+public enum StartKind { Warm, Cold, Freezing }
+
+/// <summary>One moment of starting: on the starter or not, revs, load, and how hard a cold engine is hammering (0 to 1).</summary>
+public readonly record struct Starting(bool Cranking, double Rpm, double Load, double Rough);
+
 /// <summary>
-/// How an engine comes to life, second by second. Warm, one turn of the starter and it catches. A cold diesel cranks and
-/// stumbles without catching, rests, then fires over on the second try and runs rough and fast until it smooths out.
+/// How an engine comes to life, second by second. Warm, one turn of the starter and it catches. A cold diesel cranks, coughs
+/// and dies, rests while the glow plugs heat, then fires over on the second try and hammers until it smooths out. The shape
+/// was measured from a 7.3L starting below freezing; Cold is the same with the waiting cut short.
 /// </summary>
 public static class StartUp
 {
 	/// <summary>Off this long, a diesel is cold again.</summary>
 	public const double CoolsAfter = 600;
-	private const double Rest = 1.1, WarmSettle = .9, ColdSettle = 6;
+	private const double WarmSettle = .9, ColdSettle = 9;
 
 	/// <summary>Two tries: only big diesels do that.</summary>
-	public static bool TwoTries(EngineSpec e, bool cold) => cold && e.Clatter > .5;
+	public static bool TwoTries(EngineSpec e, StartKind k) => k != StartKind.Warm && e.Clatter > .5;
 
-	private static double First(EngineSpec e) => e.Crank * 1.65;
-	private static double Second(EngineSpec e, bool cold) => TwoTries(e, cold) ? e.Crank * 1.3 : cold ? e.Crank * 1.4 : e.Crank;
+	private static double First(StartKind k) => k == StartKind.Freezing ? 11 : 4.2;
+	private static double Rest(StartKind k) => k == StartKind.Freezing ? 12.2 : 2;
+	private static double Second(EngineSpec e, StartKind k) => TwoTries(e, k) ? 2.2 : k != StartKind.Warm ? e.Crank * 1.4 : e.Crank;
 
 	/// <summary>Seconds until it has caught.</summary>
-	public static double Catches(EngineSpec e, bool cold) => (TwoTries(e, cold) ? First(e) + Rest : 0) + Second(e, cold);
+	public static double Catches(EngineSpec e, StartKind k) => (TwoTries(e, k) ? First(k) + Rest(k) : 0) + Second(e, k);
 	/// <summary>Seconds until it idles as usual.</summary>
-	public static double Length(EngineSpec e, bool cold) => Catches(e, cold) + (TwoTries(e, cold) ? ColdSettle : WarmSettle);
+	public static double Length(EngineSpec e, StartKind k) => Catches(e, k) + (TwoTries(e, k) ? ColdSettle : WarmSettle);
 
 	/// <summary>The engine <paramref name="t"/> seconds after the key.</summary>
-	public static (bool Cranking, double Rpm, double Load) At(double t, EngineSpec e, bool cold)
+	public static Starting At(double t, EngineSpec e, StartKind kind)
 	{
-		bool two = TwoTries(e, cold);
+		bool two = TwoTries(e, kind);
 		if (two)
 		{
-			if (t < First(e)) return (true, Turning(t, First(e), e, .20, .42), 0);
-			t -= First(e);
-			if (t < Rest) return (false, 0, 0);
-			t -= Rest;
+			// 120 a minute, and a cough two thirds of the way that comes to nothing.
+			if (t < First(kind)) return new(true, e.Idle * (.167 + .010 * Math.Sin(t * 25) + .10 * Bump(t, First(kind) * .68, .35)), 0, .30 * Bump(t, First(kind) * .68, .35));
+			t -= First(kind);
+			if (t < Rest(kind)) return new(false, 0, 0, 0);
+			t -= Rest(kind);
 		}
-		double second = Second(e, cold);
-		if (t < second) return (true, Turning(t, second, e, two ? .22 : .24, two ? .55 : 0), 0);
+		double second = Second(e, kind);
+		if (t < second) return two
+			? new(true, e.Idle * (.167 + .010 * Math.Sin(t * 25) + .07 * Math.Clamp((t - 1.1) / .4, 0, 1) + .12 * Bump(t, 1.65, .12)), 0, .45 * Bump(t, 1.65, .12))
+			: new(true, e.Idle * (.24 * (.86 + .14 * Math.Min(1, t / 1.2)) + .02 * Math.Sin(t * 31)), 0, 0);
 		t -= second;
 		if (!two)
 		{
 			double k = t / WarmSettle;
-			return (false, e.Idle * (k < .55 ? 1.5 : 1.5 - .5 * (k - .55) / .45), k < .4 ? .4 : .05);
+			return new(false, e.Idle * (k < .55 ? 1.5 : 1.5 - .5 * (k - .55) / .45), k < .4 ? .4 : .05, 0);
 		}
-		// Cold: a few cylinders at first, then the rest join in, and it hunts at a fast idle before it settles.
-		double all = Math.Clamp(t / 1.1, 0, 1), calm = Math.Clamp((t - 2) / (ColdSettle - 2), 0, 1), hunt = (1 - calm) * (.05 * Math.Sin(t * 9.1) + .035 * Math.Sin(t * 14.7 + 1));
-		return (false, e.Idle * (.52 + .76 * all * all * (3 - 2 * all) - .28 * calm + hunt), .30 * (1 - calm) + .05);
+		// It jumps up as it catches, sags, picks up as all eight join in, and eases down to idle.
+		double revs = Line(t, (0, .45), (.25, 1.52), (.9, 1.08), (1.7, 1.18), (3.2, 1.10), (6, 1.05), (ColdSettle, 1));
+		return new(false, e.Idle * revs, Line(t, (0, .1), (.3, .35), (1, .1), (1.8, .32), (5, .12), (ColdSettle, .05)), Line(t, (0, .05), (.9, .12), (1.9, 1), (2.8, .85), (4.5, .45), (7, .15), (ColdSettle, 0)));
 	}
 
-	/// <summary>Revs on the starter: slow, nodding at each compression. Towards the end a cylinder or two may fire.</summary>
-	private static double Turning(double t, double length, EngineSpec e, double pace, double stumble)
+	private static double Bump(double t, double at, double wide) => Math.Exp(-(t - at) * (t - at) / (wide * wide));
+
+	private static double Line(double t, params ReadOnlySpan<(double T, double V)> p)
 	{
-		double v = pace * (.86 + .14 * Math.Min(1, t / 1.2)) + .02 * Math.Sin(t * 31), late = (t - length * .55) / (length * .45);
-		if (stumble > 0 && late > 0) { double kick = Math.Sin(t * 13.3) * Math.Sin(t * 5.1 + .6); if (kick > .35) v += (stumble - pace) * (.4 + .6 * late); }
-		return e.Idle * v;
+		for (int i = 1; i < p.Length; i++) if (t < p[i].T) { double k = Math.Clamp((t - p[i - 1].T) / (p[i].T - p[i - 1].T), 0, 1); return p[i - 1].V + (p[i].V - p[i - 1].V) * k * k * (3 - 2 * k); }
+		return p[^1].V;
 	}
 }

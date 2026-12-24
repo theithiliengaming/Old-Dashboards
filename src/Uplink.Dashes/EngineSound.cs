@@ -156,7 +156,7 @@ public sealed class EngineSound
 	private bool _outside, _wasRunning;
 	private int _start = -1;
 
-	private sealed record Target(double Rpm, double Load, double Volume, double Turbo, bool Outside, bool Cranking = false);
+	private sealed record Target(double Rpm, double Load, double Volume, double Turbo, bool Outside, bool Cranking = false, double Rough = 0);
 
 	/// <summary>The dash's own sound, or the player's: <paramref name="mix"/> from a sound.json, <paramref name="bank"/> from recordings.</summary>
 	public EngineSound(EngineSpec e, EngineBank? bank = null, EngineMix? mix = null)
@@ -172,7 +172,7 @@ public sealed class EngineSound
 	public string Name => _mix.Name;
 
 	/// <summary>What it should sound like now. Volume 0 is silence.</summary>
-	public void Set(double rpm, double load, double volume, double turbo, bool outside, bool cranking = false) => _to = new Target(rpm, load, volume, turbo, outside, cranking);
+	public void Set(double rpm, double load, double volume, double turbo, bool outside, bool cranking = false, double rough = 0) => _to = new Target(rpm, load, volume, turbo, outside, cranking, rough);
 
 	/// <summary>Faded right out?</summary>
 	public bool Silent => _to.Volume <= 0 && _synth.Loudness < 1e-4 && !_starter.Sounding;
@@ -184,7 +184,7 @@ public sealed class EngineSound
 		if (g.Turbo != _turbo || g.Outside != _outside) { (_turbo, _outside) = (g.Turbo, g.Outside); _synth.Change(_mix.Heard(_turbo, _outside)); }
 		(_synth.Rpm, _synth.Load, _synth.Volume) = (g.Rpm, g.Load, g.Volume);
 		_synth.Process(left, right);
-		if (_bank is not { Start.Length: > 0 } b) { _starter.Mix(left, right, g.Cranking && g.Volume > 0, Math.Clamp(g.Rpm / (_e.Idle * .24), .65, 1.5), g.Volume, g.Outside); return; }
+		if (_bank is not { Start.Length: > 0 } b) { _starter.Mix(left, right, g.Cranking && g.Volume > 0, g.Rpm, g.Rough, g.Volume, g.Outside); return; }
 		// A recorded start plays once as the engine catches, then hands over.
 		bool running = g.Cranking || g.Rpm > _e.Idle * .3;
 		if (running && !_wasRunning) _start = 0;

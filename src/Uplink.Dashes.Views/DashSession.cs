@@ -209,7 +209,7 @@ public sealed class DashSession : IDisposable
 			else _soundProblem = "The engine sound could not be made: " + (done.Exception?.InnerException?.Message ?? "unknown") + ".";
 		}
 		if (_sound == null) return;
-		_sound.Set(Engine.Sim.Rpm, Engine.Sim.Load, Settings.Sound && !Hidden ? Settings.Volume : 0, Settings.Turbo, Settings.Outside, Engine.Sim.Cranking);
+		_sound.Set(Engine.Sim.Rpm, Engine.Sim.Load, Settings.Sound && !Hidden ? Settings.Volume : 0, Settings.Turbo, Settings.Outside, Engine.Sim.Cranking, Engine.Sim.Rough);
 		// Windows can refuse for a moment (a headset waking up, another app holding the output): keep trying.
 		if (Settings.Sound && !_out.Playing && (_out.Problem == null || Stopwatch.GetElapsedTime(_soundTried).TotalSeconds > 3)) { _soundTried = Stopwatch.GetTimestamp(); _out.Start(_sound); }
 		else if (!Settings.Sound && _sound.Silent) _out.Stop();

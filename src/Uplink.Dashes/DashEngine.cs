@@ -19,11 +19,14 @@ public sealed class EngineSim
 	public int Gear { get; private set; } = 1;
 	/// <summary>The starter is turning it over; it hasn't caught yet.</summary>
 	public bool Cranking { get; private set; }
-	/// <summary>cold (two tries after a long rest), once, always (two tries every time) or off.</summary>
+	/// <summary>A cold engine hammering just after it fires, 0 to 1.</summary>
+	public double Rough { get; private set; }
+	/// <summary>cold (two tries after a long rest), freezing (the same at its real length), once, always (two tries every time) or off.</summary>
 	public string Starts { get; set; } = "cold";
 	/// <summary>Seconds into starting, or below zero when it isn't.</summary>
 	private double _starting = -1, _off = StartUp.CoolsAfter;
-	private bool _cold;
+	private StartKind _kind;
+	private StartKind Kind(bool cold) => !cold || Starts == "once" ? StartKind.Warm : Starts == "freezing" ? StartKind.Freezing : StartKind.Cold;
 	private bool _ran;
 	/// <summary>Sine of the angle being driven, + uphill, from the climb rate and speed.</summary>
 	public double Slope { get; private set; }
@@ -70,16 +73,16 @@ public sealed class EngineSim
 		if (run && !_ran)
 		{
 			_starting = Starts != "off" && Rpm < e.Idle * .4 && r.Speed < 2 && !r.Traveling ? 0 : -1;
-			(_cold, _off) = (Starts == "always" || (Starts == "cold" && _off >= StartUp.CoolsAfter), 0);
+			(_kind, _off) = (Kind(Starts == "always" || _off >= StartUp.CoolsAfter), 0);
 		}
-		if (!run || r.Speed > 2 || _starting > StartUp.Length(e, _cold)) _starting = -1;
+		if (!run || r.Speed > 2 || _starting > StartUp.Length(e, _kind)) _starting = -1;
 		_ran = run;
-		Cranking = false;
+		(Cranking, Rough) = (false, 0);
 		bool starting = _starting >= 0;
 		if (starting)
 		{
-			bool caught = _starting >= StartUp.Catches(e, _cold);
-			(Cranking, double turn, double work) = StartUp.At(_starting, e, _cold);
+			bool caught = _starting >= StartUp.Catches(e, _kind);
+			(Cranking, double turn, double work, Rough) = StartUp.At(_starting, e, _kind);
 			// Once it has caught, the pedal works.
 			(rpm, load) = caught ? (Math.Max(rpm > e.Idle * 1.6 ? rpm : 0, turn), Math.Max(load, work)) : (turn, work);
 			_starting += dt;
@@ -123,16 +126,21 @@ public sealed class EngineSim
 	private static readonly (double T, double Revs, double Load)[] TestRun = { (0, 0, .05), (2, 0, .05), (3.8, .78, 1), (4.8, .81, .9), (6.4, .03, .05), (6.9, .01, .05), (7.4, .52, 1), (8.3, .01, .05), (DriveSeconds, 0, .05) };
 
 	/// <summary>Puts the engine where the sound test has it at <paramref name="t"/> seconds; needs no vehicle.</summary>
-	public void RunColdStart(double t, EngineSpec e) { (_ran, _starting) = (true, -1); (Cranking, Rpm, Load) = t < StartUp.Length(e, true) ? StartUp.At(t, e, true) : (false, e.Idle, .05); }
-	public double ColdSeconds(EngineSpec e) => StartUp.Length(e, true) + 2;
+	public void RunColdStart(double t, EngineSpec e) 
+	{
+		StartKind k = Starts == "freezing" ? StartKind.Freezing : StartKind.Cold;
+		(_ran, _starting) = (true, -1);
+		(Cranking, Rpm, Load, Rough) = t < StartUp.Length(e, k) ? StartUp.At(t, e, k) : new Starting(false, e.Idle, .05, 0);
+	}
+	public double ColdSeconds(EngineSpec e) => StartUp.Length(e, Starts == "freezing" ? StartKind.Freezing : StartKind.Cold) + 2;
 
 	public void RunTest(double t, EngineSpec e)
 	{
-		Cranking = false;
+		(Cranking, Rough) = (false, 0);
 		if (t >= TestSeconds) { Rpm = Load = 0; _ran = false; return; }
 		(_ran, _starting) = (true, -1);
-		double start = StartUp.Length(e, false);
-		if (t < start) { (Cranking, Rpm, Load) = StartUp.At(t, e, false); return; }
+		double start = StartUp.Length(e, StartKind.Warm);
+		if (t < start) { (Cranking, Rpm, Load, Rough) = StartUp.At(t, e, StartKind.Warm); return; }
 		t = Math.Max(0, t - start);
 		int i = 0;
 		while (i < TestRun.Length - 2 && t > TestRun[i + 1].T) i++;
@@ -339,6 +347,7 @@ public sealed class DashEngine
 		if (_test >= 0)
 		{
 			_test += dt;
+			Sim.Starts = Settings.StartUp;
 			if (_coldTest) { Sim.RunColdStart(_test, Dash.Engine); if (_test >= Sim.ColdSeconds(Dash.Engine)) { _test = -1; Sim.RunTest(EngineSim.TestSeconds, Dash.Engine); } }
 			else { Sim.RunTest(_test, Dash.Engine); if (_test >= EngineSim.TestSeconds) _test = -1; }
 		}
