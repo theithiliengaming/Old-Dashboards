@@ -91,11 +91,23 @@ jobs:
       - name: Smoke test - it starts and stays up
         shell: pwsh
         run: ./tests/smoke.ps1 -Exe release/Uplink-with-Dashes/Co-Driver.exe -Shot uplink.png -CrashLog release/Uplink-with-Dashes/crash.log -Seconds 20
+      - name: Smoke test - the plugin listed, then switched on with sample telemetry
+        shell: pwsh
+        run: |
+          # A folder of its own, so none of this ends up in the download.
+          $env:CODRIVER_DATA = "$env:RUNNER_TEMP\uplink-data"
+          New-Item -ItemType Directory $env:CODRIVER_DATA | Out-Null
+          $crash = "$env:CODRIVER_DATA\crash.log"
+          ./tests/smoke.ps1 -Exe release/Uplink-with-Dashes/Co-Driver.exe -Shot uplink-plugins.png -CrashLog $crash -Seconds 20 -With '--page','plugins'
+          '{"Off":[],"On":["dashes"]}' | Set-Content -Encoding utf8 "$env:CODRIVER_DATA\plugins.json"
+          $others = 'flight','vehicle','assists','warnings','shields','fuel','quantum','weapons','pilot','vitals','contract','game','events' | ForEach-Object { "tele-$_" }
+          @{ hiddenInApp = @($others) } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:CODRIVER_DATA\telemetry-panels.json"
+          ./tests/smoke.ps1 -Exe release/Uplink-with-Dashes/Co-Driver.exe -Shot uplink-dash.png -CrashLog $crash -Seconds 25 -With '--page','telemetry','dashboard','--page-demo'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshot-uplink
-          path: uplink.png
+          path: uplink*.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
