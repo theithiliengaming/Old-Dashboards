@@ -142,7 +142,10 @@ public sealed class DashLibrary
 
 	private DashLibrary(List<DashDefinition> all, List<string> problems) { All = all; Problems = problems; }
 
-	public DashDefinition Find(string? id) => All.FirstOrDefault(d => d.Id == id) ?? All[0];
+	/// <summary>The dash everyone starts on.</summary>
+	public const string First = "nineties-diesel-pickup";
+
+	public DashDefinition Find(string? id) => All.FirstOrDefault(d => d.Id == id) ?? All.FirstOrDefault(d => d.Id == First) ?? All[0];
 
 	/// <param name="folder">The player's dashes folder, or null. One of their files can replace a shipped dash with the same id.</param>
 	public static DashLibrary Load(string? folder = null)

@@ -154,6 +154,8 @@ Check(back is { Dim: 1, Fps: 60, Setups: not null } && back.Display < DashEngine
 File.WriteAllText(file, "not json");
 Check(DashSettings.Load(file).Volume == .8, "a broken file gives the defaults");
 
+Check(library.Find(null).Id == DashLibrary.First && library.Find("gone").Id == DashLibrary.First, "a new player starts on the pickup");
+
 // ---- sound ----
 foreach (DashDefinition d in library.All)
 {
