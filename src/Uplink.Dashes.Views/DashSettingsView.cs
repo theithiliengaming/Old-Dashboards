@@ -84,7 +84,7 @@ public sealed class DashSettingsView : UserControl
 		if (e.Dash.Center.W > 0) Pick("Center Plate", new[] { ("no", "Plain"), ("yes", "G ball") }, () => e.Setup.GBall ? "yes" : "no", v => e.Setup.GBall = v == "yes");
 		TextBlock flying = Note("");
 		_fill.Add(() => flying.IsVisible = e.ShowsHorizon || e.ShowsGBall);
-		flying.Text = "The game doesn't send pitch, bank or the direction of G. Pitch comes from your climb and speed, and bank from how hard you're turning, so a roll without a turn doesn't show. In Uplink, the real angles of your view are used while its position reading is on. The horizon's OFF flag drops where there's no up or down, away from planets. The ball goes where you're pushed: back when you speed up, out in a turn. The ring around it is the game's own G reading.";
+		flying.Text = "The game doesn't send pitch, bank or the direction of G. Pitch comes from your climb and speed, and bank from how hard you're turning, so a roll without a turn doesn't show. In Uplink, the real angles of your view are used while its position reading is on. The horizon's OFF flag drops where there's no up or down, away from planets. The ball goes where you're pushed: back when you speed up, out in a turn. The circle's edge is 8 G in ships and 2 G on the ground.";
 		Pick("Speed Units", new[] { ("auto", "MPH on the ground, M/S in ships"), ("ms", "Always M/S"), ("mph", "Always MPH") }, () => c.Units, v => c.Units = v);
 		Pick("Speedometer Numbers", new[] { ("fit", "Fit each vehicle's top speed"), ("step", $"Always 0 to {e.Dash.Speed.Steps * 10}, with x10 and x20") }, () => c.Scale, v => c.Scale = v);
 		Note("The game doesn't send a top speed, so the dash learns it for each vehicle as you drive.");

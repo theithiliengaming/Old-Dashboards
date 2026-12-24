@@ -105,7 +105,7 @@ public sealed class DashRenderer
 		if (d.Center.W > 0)
 		{
 			Plate(d.Center.X, d.Center.Y, d.Center.W, d.Center.H, d.Center.R);
-			if (!e.ShowsGBall) c.Stroke(new DashPath().Circle(d.Center.X, d.Center.Y, d.Center.W * .2), trim, .16);
+			c.Stroke(new DashPath().Circle(d.Center.X, d.Center.Y, d.Center.W * .2), trim, .16);
 		}
 	}
 
@@ -292,16 +292,6 @@ public sealed class DashRenderer
 			}
 			else Text(g.Word, s.X, iy, .37 * z, second);
 		}
-		if (e.ShowsGBall)
-		{
-			var (gx, gy, gr) = Ball(d);
-			uint faint = Mix(second, Under(Hex(d.Colors.Face), cabin), .5);
-			foreach (double q in new[] { .25, .5, .75 }) c.Stroke(new DashPath().Circle(gx, gy, gr * q), faint, .04);
-			DashPath cross = new();
-			foreach (int q in new[] { 0, 90, 180, 270 }) cross.Append(Mark(gx, gy, gr * .1, gr, q), Matrix3x2.Identity);
-			c.Stroke(cross, faint, .04);
-			Line(new DashPath().Circle(gx, gy, gr), main, .08);
-		}
 		foreach (ControlSpec q in d.Controls) if (q.Label.Length > 0) Text(q.Label, q.X, q.LabelY, .27, q.Knob ? second : main);
 	}
 
@@ -388,7 +378,7 @@ public sealed class DashRenderer
 	// ---- the horizon ----
 
 	private static (double X, double Y, double R) HorizonAt(DashDefinition d) => d.Dial.Horizon is { } h ? (h.X, h.Y, h.R) : (d.Dial.X, d.Dial.Y, d.Dial.R * 1.06);
-	private static (double X, double Y, double R) Ball(DashDefinition d) => (d.Center.X, d.Center.Y, Math.Min(d.Center.W, d.Center.H) * .42);
+	private static (double X, double Y, double R) Ball(DashDefinition d) => (d.Center.X, d.Center.Y, d.Center.W * .2 - .08);
 
 	/// <summary>The bank marks around the horizon: 10, 20, 30, 45 and 60 degrees each way.</summary>
 	private static void HorizonPrint(DashDefinition d, uint main, Action<DashPath, uint, double> line)
@@ -465,25 +455,19 @@ public sealed class DashRenderer
 
 	// ---- the G ball ----
 
+	/// <summary>A small white ball kept inside the plate's own circle. It glows with the backlight.</summary>
 	private void GBall(IDashCanvas c, DashEngine e, double cabin, double lit, double sx, double sy, uint back)
 	{
 		var (x, y, r) = Ball(e.Dash);
 		DashMotion m = e.Motion;
-		bool on = e.Now.Seated && e.Now.Power;
-		// The ring is all the G there is; the ball is the part whose direction is known.
-		double hot = m.Full > 4 ? m.Total : m.Total * 3.2;
-		uint colour = hot > 7 ? 0xFFFF3B2A : hot > 4.5 ? 0xFFFFB02E : 0xFF3BE07C;
-		if (on && m.Ring > .02) { c.Stroke(new DashPath().Circle(x, y, r * m.Ring), Alpha(colour, .22), .3); c.Stroke(new DashPath().Circle(x, y, r * m.Ring), Mix(Under(colour, cabin, 1), colour, Math.Max(.35, lit)), .11); }
-		double b = r * .15, bx = x + m.BallX * (r - b * .7), by = y + m.BallY * (r - b * .7);
-		c.Fill(new DashPath().Circle(bx + .1, by - .16, b), DashBrush.Glow(bx + .1, by - .16, b * 1.15, Stop(0, Black(.6)), Stop(.6, Black(.45)), Stop(1, Black(0))));
-		uint ink = Hex(e.Dash.Colors.Needle);
-		ink = Mix(Under(ink, cabin, 1), ink, Math.Min(1, lit * .8));
-		bx -= sx * .5; by -= sy * .5;
-		c.Fill(new DashPath().Circle(bx, by, b), DashBrush.Glow(bx - b * .35, by + b * .4, b * 1.5, Stop(0, Mix(ink, 0xFFFFFFFF, .6)), Stop(.3, ink), Stop(1, Mix(ink, 0xFF000000, .6))));
-		// How much, and what the edge of the glass stands for.
-		double corner = e.Dash.Center.W * .5 - .3;
-		c.Fill(DashFont.Slim.Text(on ? m.Total.ToString("0.0", CultureInfo.InvariantCulture) + "G" : "-.-G", e.Dash.Center.X - corner, e.Dash.Center.Y - e.Dash.Center.H / 2 + .56, .5, -1), DashBrush.Solid(Mix(Under(0xFFE8EDEE, cabin, .95), colour, hot > 4.5 ? 1 : .8)));
-		c.Fill(DashFont.Slim.Text(m.Full.ToString("0", CultureInfo.InvariantCulture), e.Dash.Center.X + corner, e.Dash.Center.Y + e.Dash.Center.H / 2 - .56, .42, 1), DashBrush.Solid(Mix(Under(0xFFB9BFBC, cabin, .9), back, Math.Min(.8, lit))));
+		double b = r * .24, far = Math.Sqrt(m.BallX * m.BallX + m.BallY * m.BallY);
+		// The circle is small, so gentle pushes are drawn larger than hard ones. The edge is still the most it shows.
+		double reach = far > 1e-6 ? Math.Pow(Math.Min(1, far), .6) / far * (r - b) : 0;
+		double bx = x + m.BallX * reach, by = y + m.BallY * reach;
+		c.Fill(new DashPath().Circle(bx + .06, by - .09, b * 1.1), DashBrush.Glow(bx + .06, by - .09, b * 1.25, Stop(0, Black(.6)), Stop(.6, Black(.45)), Stop(1, Black(0))));
+		if (lit > .01) c.Fill(new DashPath().Circle(bx, by, b * 3.4), DashBrush.Glow(bx, by, b * 3.4, Stop(0, Alpha(back, .6 * Math.Min(1, lit))), Stop(.3, Alpha(back, .32 * Math.Min(1, lit))), Stop(1, Alpha(back, 0))));
+		uint ink = Mix(Under(0xFFF6F6F2, cabin, 1), Mix(back, 0xFFFFFFFF, .45), Math.Min(1, lit));
+		c.Fill(new DashPath().Circle(bx, by, b), DashBrush.Glow(bx - b * .3, by + b * .35, b * 1.5, Stop(0, Mix(ink, 0xFFFFFFFF, .5)), Stop(.45, ink), Stop(1, Mix(ink, 0xFF000000, .4))));
 	}
 
 	private void Lamp(IDashCanvas c, DashEngine e, LampSpec l, double cabin, double sx, double sy)
