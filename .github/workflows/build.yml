@@ -1,0 +1,103 @@
+# Checks the dashes, then builds the Windows app and a copy of Interstellar Uplink with the Dashes plugin.
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The Co-Driver-App version that uplink-plugin/uplink.patch is made for.
+  UPLINK_REF: 42c1763
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Dash checks (every dash, the engine, the sound)
+        run: dotnet run --project tests/Uplink.DashChecks -c Release
+
+  windows-app:
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish (win-x64, nothing else to install)
+        run: dotnet publish src/Uplink.Dashes.App/Uplink.Dashes.App.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o release/Interstellar-Dashes
+      - name: Add the notice
+        shell: pwsh
+        run: Copy-Item NOTICE.md release/Interstellar-Dashes/NOTICE.txt
+      - name: Smoke test - it starts, stays up and draws
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA 'Interstellar\Dashes\crash.log'
+          ./tests/smoke.ps1 -Exe release/Interstellar-Dashes/Interstellar-Dashes.exe -Shot dashes.png -CrashLog $log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-app
+          path: dashes.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Interstellar-Dashes
+          path: release/Interstellar-Dashes
+
+  uplink-with-dashes:
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: theithiliengaming/Co-Driver-App
+          path: uplink
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Add the Dashes plugin
+        shell: bash
+        run: |
+          git -C uplink checkout "$UPLINK_REF"
+          bash uplink-plugin/add-to-uplink.sh uplink
+      - name: Build map editor views
+        run: dotnet build uplink/src/Uplink.MapEditor.Views/Uplink.MapEditor.Views.csproj -c Release -clp:ErrorsOnly -clp:Summary
+        continue-on-error: true
+      - name: Publish (win-x64, nothing else to install)
+        run: dotnet publish uplink/src/Uplink.Panel/Uplink.Panel.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o release/Uplink-with-Dashes
+      - name: Name the program, add assets and maps
+        shell: pwsh
+        run: |
+          Rename-Item release/Uplink-with-Dashes/Uplink.Panel.exe Co-Driver.exe
+          Copy-Item -Recurse uplink/assets release/Uplink-with-Dashes/Assets
+          Copy-Item -Recurse uplink/maps release/Uplink-with-Dashes/maps
+          [ordered]@{ version = 'dev'; build = [int]"${{ github.run_number }}"; commit = $env:UPLINK_REF; builtUtc = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content -Encoding utf8 release/Uplink-with-Dashes/version.json
+      - name: Smoke test - it starts and stays up
+        shell: pwsh
+        run: ./tests/smoke.ps1 -Exe release/Uplink-with-Dashes/Co-Driver.exe -Shot uplink.png -CrashLog release/Uplink-with-Dashes/crash.log -Seconds 20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-uplink
+          path: uplink.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Uplink-with-Dashes
+          path: release/Uplink-with-Dashes

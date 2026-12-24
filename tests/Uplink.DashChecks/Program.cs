@@ -1,0 +1,246 @@
+using System.Text.Json;
+using System.Numerics;
+using Uplink.Dashes;
+
+int passed = 0, failed = 0;
+void Check(bool ok, string what) { if (ok) passed++; else { failed++; Console.WriteLine("FAILED: " + what); } }
+void Near(double a, double b, double by, string what) => Check(Math.Abs(a - b) <= by, $"{what} (got {a:0.###}, wanted {b:0.###})");
+
+DashLibrary library = DashLibrary.Load();
+DashDefinition truck = library.Find("nineties-diesel-pickup");
+Check(library.Problems.Count == 0, "every shipped dash loads: " + string.Join("; ", library.Problems));
+Check(library.All.Count >= 2, "the library has more than one dash");
+
+// ---- every dash draws, in every preset, with every source, and nothing is out of range ----
+foreach (DashDefinition d in library.All)
+{
+	foreach (string colour in DashSources.Colors.Select(c => c.Id)) Check(DashSources.Color(colour) >> 24 == 255, colour + " is solid");
+	Check(DashSources.Colors.Any(c => c.Id == d.Colors.Backlight), d.Id + " starts with a known backlight");
+	Check(DashSources.Presets.Any(p => p.Id == d.Preset), d.Id + " starts with a known preset");
+	foreach (LampSpec l in d.Lamps)
+	{
+		Check(DashSources.Lamps.Any(x => x.Id == l.Source), $"{d.Id}: lamp {l.Id} has a known source");
+		Check(l.Icon.Length > 0 ? DashIcons.Get(l.Icon) is var i && i.Fill.Ops.Count + i.Lines.Ops.Count > 0 : l.Text.Length > 0, $"{d.Id}: lamp {l.Id} has a picture or words");
+		Check(Math.Abs(l.X) < d.Width / 2 && Math.Abs(l.Y) < d.Height / 2, $"{d.Id}: lamp {l.Id} is on the dash");
+	}
+	foreach (string does in new[] { "light", "dim", "trip", "select" })
+		Check(d.Controls.Any(c => c.Does == does && DashRenderer.Hit(d, c.X, c.Y) == does), $"{d.Id}: {does} can be pressed");
+	var e = new DashEngine(d, new DashSettings());
+	var demo = new DashDemo();
+	var ink = new Counter();
+	var pen = new DashRenderer();
+	for (int part = 0; part < DashDemo.Parts.Count; part++)
+	{
+		demo.Jump(part);
+		for (int k = 0; k < 200; k++) { e.Read(demo.Next(.05), .05); e.Step(.05); }
+		e.Settings.ShipNames = part % 2 == 1;
+		e.Setup.Gauges = Enumerable.Range(0, 4).Select(k => DashSources.Gauges[(part * 4 + k) % DashSources.Gauges.Count].Id).ToArray();
+		e.Setup.Dial = e.Dials[part % e.Dials.Count].Id;
+		e.Touch();
+		pen.Draw(e, ink, part % 3 - 1, 0);
+	}
+	Check(ink.Shapes > 1000 && ink.Bad == 0, $"{d.Id}: draws, with no broken numbers ({ink.Shapes} shapes, {ink.Bad} bad)");
+	Check(ink.Depth == 0, d.Id + ": every push has its pop");
+	double lowest = DashEngine.Angle(d.Speed, 0), highest = DashEngine.Angle(d.Speed, 1);
+	Check(lowest == d.Speed.From && highest == d.Speed.To, d.Id + ": the needle spans its scale");
+}
+
+// ---- a bad file is refused with a reason, and never takes the others down ----
+Check(DashLibrary.Parse("{ nope", out string? why) == null && why != null, "broken JSON is refused");
+Check(DashLibrary.Parse("{\"format\":2,\"id\":\"x\",\"name\":\"x\"}", out why) == null && why!.Contains("format 2"), "a newer format is refused");
+Check(DashLibrary.Parse("{\"format\":1,\"id\":\"../x\",\"name\":\"x\"}", out why) == null, "an id can't be a path");
+string folder = Path.Combine(Path.GetTempPath(), "dash-checks-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(folder);
+File.WriteAllText(Path.Combine(folder, "bad.json"), "nonsense");
+Stream own = typeof(DashLibrary).Assembly.GetManifestResourceStream("dash/eighties-sport-coupe.json")!;
+File.WriteAllText(Path.Combine(folder, "mine.json"), new StreamReader(own).ReadToEnd().Replace("eighties-sport-coupe", "my-coupe").Replace("Eighties Sport Coupe", "My Coupe"));
+DashLibrary mine = DashLibrary.Load(folder);
+Check(mine.All.Any(d => d.Id == "my-coupe") && mine.All.Count == library.All.Count + 1, "a player's own dash joins the library");
+Check(mine.Problems.Count == 1 && mine.Problems[0].StartsWith("bad.json"), "and a bad one is named");
+
+// ---- readings from the telemetry fields ----
+var f = new Dictionary<string, double>
+{
+	["vehicle.state.type"] = 1, ["vehicle.state.power.powerplants"] = 1, ["vehicle.state.power.engines"] = 1, ["vehicle.state.flight.instruments.speed"] = 200,
+	["vehicle.state.flight.instruments.radar_altitude"] = 3.4028234663852886e38, ["vehicle.state.shields.level"] = .9, ["vehicle.state.shields.faces[0]"] = 1, ["vehicle.state.shields.faces[1]"] = 1,
+	["vehicle.state.shields.faces[2]"] = .3, ["vehicle.state.shields.faces[3]"] = 1, ["vehicle.state.annunciators.misl"] = 5, ["actor.vitals.health.current"] = 50, ["actor.vitals.health.max"] = 100, ["vehicle.state.flight.settings.ifcs_coupled.enabled"] = 0
+};
+DashReadings r = DashReadings.From(p => f.TryGetValue(p, out double v) ? v : null, "TEST_SHIP");
+Check(r is { Seated: true, Power: true, Speed: 200, Ship: "TEST_SHIP", Height: null, Coupled: false, GSafe: true, Hull: 1 } && r.Health == .5, "a frame is read as it should be, and the largest float means no reading");
+Check(DashSources.Lamp("left").Value(r) == 2 && DashSources.Lamp("right").Value(r) == 0, "the left turn signal is the third shield face");
+Check(DashSources.Lamp("misl").Value(r) == 2, "a flashing annunciator flashes");
+Check(!DashReadings.From(_ => null, null).Seated, "nothing sent means nobody's driving");
+
+// ---- top speeds ----
+DashEngine New() => new(truck, new DashSettings());
+void Drive(DashEngine e, DashReadings x, double seconds) { for (double t = 0; t < seconds; t += .05) { e.Read(x, .05); e.Step(.05); } }
+DashReadings ship = new() { Seated = true, Ship = "A", Power = true, Engines = true, Mode = 2, Speed = 200, HasShield = true, Shield = 1, Hull = 1 };
+DashEngine q = New();
+Drive(q, ship with { Speed = 100 }, 1);
+Near(q.SpeedStep * 9, 270, 0, "a new ship starts at 270 in SCM");
+Drive(q, ship with { Speed = 420 }, 1);
+Near(q.SpeedStep * 9, 450, 0, "faster than the dial: it grows at once");
+Drive(q, ship with { Mode = 1, Speed = 900 }, 1);
+Near(q.SpeedStep * 9, 1350, 0, "NAV has a scale of its own");
+Drive(q, ship with { Speed = 900 }, 2);
+Near(q.SpeedStep * 9, 450, 0, "slowing out of NAV isn't learned as SCM speed");
+Drive(q, ship with { Ship = "B", Speed = 150 }, 6);
+Near(q.SpeedStep * 9, 180, 0, "a slower ship shrinks to fit once it holds its speed");
+Drive(q, ship with { Speed = 200 }, .5);
+Near(q.SpeedStep * 9, 450, 0, "and the first ship is still remembered");
+Drive(q, new DashReadings { Seated = true, Ship = "R", Ground = true, Power = true, Engines = true, Speed = 20 }, 3);
+Check(q is { SpeedUnit: "MPH" } && q.SpeedStep == 10, "a rover reads 0 to 90 mph");
+Near(q.SpeedNeedle.At, 20 * 2.23694 / 90, .01, "and the needle points at 45 mph");
+
+// ---- quantum ----
+DashReadings jump = ship with { Mode = 1, Quantum = 4, Speed = 1.5e8, QuantumLeft = 2.5e9, QuantumEta = 30 };
+DashEngine z = New();
+double trip = z.Settings.Trip;
+Drive(z, jump, 4);
+Check(z.SpeedNeedle.At > .97 && z.Sim.Rpm > truck.Engine.Redline, "the speedometer pins and the revs sit in the red");
+Check(z.Note == "QUANTUM" && z.DisplayText() is ["DIST", "2.500", "Gm"], "the display shows the distance left: " + string.Join(' ', z.DisplayText()));
+var seen = new HashSet<double>();
+for (int k = 0; k < 20; k++) { z.Step(.016); seen.Add(z.SpeedNeedle.Shiver); }
+Check(seen.Count > 15, "the needle flutters");
+z.Calm = true; z.Step(.016);
+Check(z.SpeedNeedle.Shiver == 0, "unless less motion was asked for");
+Near(z.Settings.Trip, trip, 1, "the trip meter ignores the jump");
+z.Press("select");
+Check(z.DisplayText()[0] != "DIST", "Select shows something else for the rest of the jump");
+z.Settings.Quantum = "light"; Drive(z, jump, 4);
+Check(z.SpeedUnit == "C", "or the numbers turn to light speed");
+Near(z.SpeedNeedle.At, 1.5e8 / 299792458 / .9, .01, "and the needle reads them");
+foreach (var (m, n, u) in new[] { (370_700.0, "370.7", "km"), (57.88e6, "57.88", "Mm"), (1.121e9, "1.121", "Gm"), (999_960.0, "1.000", "Mm"), (999.96e6, "1.000", "Gm"), (0.0, "0.000", "km") })
+	Check(DashEngine.Distance(m) == (n, u), $"{m} m reads {n} {u}, got {DashEngine.Distance(m)}");
+
+// ---- gears on a hill ----
+var sim = new EngineSim();
+DashReadings rover = new() { Seated = true, Ground = true, Power = true, Engines = true };
+double speed = 0;
+void Road(double seconds, double accel, double slope) { for (double t = 0; t < seconds; t += .05) { speed = Math.Max(0, speed + accel * .05); sim.Step(rover with { Speed = speed, Climb = speed * slope }, truck.Engine, .05); } }
+Road(5.2, 5, 0); Road(4, 0, 0);
+int flat = sim.Gear;
+double cruising = sim.Rpm;
+Road(8, -2, .24);
+Check(sim.Gear < flat, $"it drops gears on a climb (from {flat} to {sim.Gear})");
+Check(sim.Rpm > cruising && sim.Load > .4, $"and works harder, not slower ({cruising:0} to {sim.Rpm:0})");
+Near(Math.Asin(sim.Slope) * 57.3, 13.9, 1, "it knows the slope from the climb rate");
+speed = 26; sim = new EngineSim(); Road(4, 0, 0);
+int before = sim.Gear; Road(4, -4, 0);
+Check(sim.Load < .1 && before >= 4, "braking on the flat isn't a hill");
+Road(30, -2, 0);
+Check(sim.Gear == 1 && Math.Abs(sim.Rpm - truck.Engine.Idle) < 40, "stopped, it idles in first");
+
+// ---- lamps, ship names, signal ----
+DashEngine w = New();
+Drive(w, ship with { Gear = 3 }, 4);
+Check(w.LampGlow["brake"] == 1 && w.LampGlow["airbag"] == 0 && w.LampGlow["low"] == 1, "gear down lights BRAKE, SCM lights LOW RANGE");
+w.Settings.ShipNames = true;
+Check(w.SelectorNames[w.SelectorPlace] == "SCM", "with ship names the shifter says SCM");
+Drive(w, jump, 1);
+Check(w.SelectorNames[w.SelectorPlace] == "QTM", "and QTM in a jump");
+Drive(w, DashReadings.None, 6);
+Check(w.Sim.Rpm < 5 && w.LampGlow.Values.All(v => v == 0) && w.SmallNeedles.All(n => n.At < .01), "no vehicle: engine off, lamps out, needles down");
+Check(w.Selector == 0, "and in park");
+
+// ---- settings survive, and a spoiled file doesn't hurt ----
+string file = Path.Combine(folder, "dashes.json");
+w.Settings.Volume = .33; w.Setup.Lamps["belt"] = "hit"; w.Settings.Save(file);
+DashSettings back = DashSettings.Load(file);
+Check(back.Volume == .33 && back.For(truck).Lamps["belt"] == "hit" && back.TopSpeeds.Count == w.Settings.TopSpeeds.Count, "settings and learned speeds come back");
+File.WriteAllText(file, "{\"dim\":99,\"display\":77,\"setups\":null,\"fps\":-3}");
+back = DashSettings.Load(file);
+Check(back is { Dim: 1, Fps: 60, Setups: not null } && back.Display < DashEngine.Displays.Count, "silly values are put right");
+File.WriteAllText(file, "not json");
+Check(DashSettings.Load(file).Volume == .8, "a broken file gives the defaults");
+
+// ---- sound ----
+foreach (DashDefinition d in library.All)
+{
+	var s = new EngineSound(d.Engine);
+	float[] Hear(double rpm, double load, double volume, double seconds) { var o = new float[(int)(seconds * EngineSound.Rate)]; s.Set(rpm, load, volume, .6, false); s.Fill(o); return o[(o.Length / 2)..]; }
+	static double Loud(float[] x) => Math.Sqrt(x.Average(v => (double)v * v));
+	float[] idle = Hear(d.Engine.Idle, .05, .8, 2), hard = Hear(d.Engine.Limit, 1, 1, 2);
+	Check(Loud(idle) > .03 && idle.Concat(hard).All(v => float.IsFinite(v) && Math.Abs(v) < .96), d.Id + ": heard, and never clips");
+	Check(Loud(Hear(d.Engine.Idle + (d.Engine.Limit - d.Engine.Idle) * .25, 1, .8, 2)) > Loud(idle), d.Id + ": louder when it works");
+	Check(Loud(Hear(0, 0, .8, 5)) < .002, d.Id + ": silent when it's off");
+	Check(Loud(Hear(d.Engine.Idle, 0, 0, 2)) < 1e-4, d.Id + ": silent at no volume");
+	// The beat of the engine: the firing note shows how fast it turns (a mix may slow its beat on purpose).
+	float[] steady = Hear(d.Engine.Idle, .05, .8, 8);
+	double firing = d.Engine.Idle / 60 * d.Engine.Cylinders / 2 * EngineMix.For(d.Engine)["beat"], at = 0, most = 0;
+	for (double hz = firing * .8; hz < firing * 1.2; hz += .1)
+	{
+		double re = 0, im = 0;
+		for (int k = 0; k < steady.Length; k++) { (double sn, double cs) = Math.SinCos(2 * Math.PI * hz * k / EngineSound.Rate); re += steady[k] * cs; im += steady[k] * sn; }
+		if (re * re + im * im > most) (most, at) = (re * re + im * im, hz);
+	}
+	Near(at, firing, firing * .03, d.Id + ": idles at the right speed");
+}
+
+// ---- sounds: the turbo hangs, and a sound copied from the Sound Lab is read with care ----
+{
+	EngineMix whistle = EngineMix.Read(JsonDocument.Parse("{\"layers\":[{\"kind\":\"turbo\",\"vol\":1,\"idle\":1,\"pure\":1}],\"master\":{\"room\":0,\"hunt\":0}}").RootElement)!;
+	var s = new EngineSound(truck.Engine, null, whistle);
+	double Pitch(double rpm, double seconds)
+	{
+		var o = new float[(int)(seconds * EngineSound.Rate)];
+		s.Set(rpm, rpm > 1000 ? 1 : .05, .5, .6, false); s.Fill(o);
+		int up = 0; for (int k = o.Length - 4410; k < o.Length; k++) if (o[k - 1] < 0 && o[k] >= 0) up++;
+		return up * 10;
+	}
+	double rest = Pitch(700, 6), peak = Pitch(3200, 2), soon = Pitch(700, 1), later = Pitch(700, 1.6), end = Pitch(700, 8);
+	Near(rest, 2000, 60, "the turbo idles at its own pitch");
+	Check(peak > 6500 && soon > rest + (peak - rest) * .4 && later < soon && later > rest + 500, "it climbs with the revs and hangs on after them");
+	Near(end, rest, 60, "then settles");
+	EngineMix? Read(string json) => EngineMix.Read(JsonDocument.Parse(json).RootElement);
+	Check(Read("{}") == null && Read("[]") == null && Read("{\"layers\":[]}") == null && Read("{\"layers\":[{\"kind\":\"file\"}]}") == null && Read("{\"layers\":[3]}") == null, "what isn't a sound is left alone");
+	EngineMix odd = Read("{\"idle\":-5,\"limit\":\"x\",\"cylinders\":900,\"pat\":[{\"a\":99}],\"master\":{\"drive\":1e9,\"beat\":null},\"layers\":[{\"kind\":\"sub\",\"vol\":1e300,\"nope\":1},{\"kind\":\"3\"},{\"kind\":\"knock\",\"on\":false}]}")!;
+	Check(odd is { Cylinders: 16, Layers.Count: 1 } && odd.Limit > odd.Idle && odd.Layers[0]["vol"] == 2 && odd["drive"] == 1 && odd["beat"] == 1 && odd.Pattern[0].Strength == 2, "silly numbers are put right");
+	var heard = new float[44100]; var strange = new EngineSound(truck.Engine, null, odd); strange.Set(3000, 1, 1, 1, true); strange.Fill(heard);
+	Check(heard.All(v => float.IsFinite(v) && Math.Abs(v) < .96), "and it still plays");
+	string soundFile = Path.Combine(folder, "sound.json");
+	Check(EngineMix.Load(soundFile) == null, "no sound.json means the dash's own sound");
+	File.WriteAllText(soundFile, "{oops"); Check(EngineMix.Load(soundFile) == null, "a broken one too");
+	Check(EngineMix.For(truck.Engine).Name == "7.3L Turbo Diesel" && EngineMix.For(truck.Engine).Layers.Count == 8, "the pickup has its own mix");
+}
+
+// ---- recordings: a made-up .gls and a .wav, written and read back ----
+string sounds = Path.Combine(folder, "sounds");
+Directory.CreateDirectory(sounds);
+Check(EngineBank.Load(sounds) == null, "an empty folder means the built-in engine");
+using (var b = new BinaryWriter(File.Create(Path.Combine(sounds, "test.gls"))))
+{
+	b.Write(" slg"u8); foreach (int v in new[] { 17, 2, 44100, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1 }) b.Write(v);
+	foreach (var (rpm, tail) in new[] { (750f, 0), (2200f, 37), (900f, 5) })
+	{
+		b.Write(1.5f); b.Write(rpm); b.Write(rpm + 300); b.Write(rpm); b.Write(0); b.Write(0); b.Write(4000); b.Write(8000);
+		for (int k = 0; k < 4000; k++) b.Write((short)(8000 * Math.Sin(k * .1)));
+		b.Write(new byte[tail]);
+	}
+}
+EngineBank? bank = EngineBank.Load(sounds);
+Check(bank is { Recorded: true } && bank.Bay.Select(l => l.Rpm).SequenceEqual([750, 2200]) && bank.Exhaust.Single().Rpm == 900, "a .gls gives its engine and exhaust loops at their own revs");
+Near(bank!.Bay[0].Samples.Max(), 8000 / 32768.0 * 1.5, .01, "with its gain");
+var played = new float[44100]; var player = new EngineSound(truck.Engine, bank); player.Set(1500, .5, .8, 0, true); player.Fill(played);
+Check(played.Any(v => Math.Abs(v) > .05) && played.All(float.IsFinite), "and it plays");
+File.WriteAllBytes(Path.Combine(sounds, "test.gls"), new byte[] { 32, 115, 108, 103, 1, 2 });
+Check(EngineBank.Load(sounds) == null, "a cut-off .gls is left alone");
+
+Directory.Delete(folder, true);
+Console.WriteLine($"{passed} dash checks passed, {failed} failed");
+return failed == 0 ? 0 : 1;
+
+/// <summary>A canvas that only counts, and looks for numbers that would break a real one.</summary>
+sealed class Counter : IDashCanvas, DashRenderer.IHost
+{
+	public int Shapes, Bad, Depth;
+	public IDashCanvas Canvas => this;
+	public void Layer(string name, string key, double dx, double dy, double opacity, Action<IDashCanvas> paint) { if (!double.IsFinite(dx + dy + opacity)) Bad++; paint(this); }
+	public void Push(Matrix3x2 m) { Depth++; if (!float.IsFinite(m.M11 + m.M12 + m.M21 + m.M22 + m.M31 + m.M32)) Bad++; }
+	public void PushOpacity(double o) => Depth++;
+	public void PushClip(DashPath p) => Depth++;
+	public void Pop() => Depth--;
+	public void Fill(DashPath p, DashBrush b) { Look(p); foreach (DashStop s in b.Stops) if (s.At is < 0 or > 1) Bad++; }
+	public void Stroke(DashPath p, uint c, double w, bool round) { Look(p); if (!(w > 0)) Bad++; }
+	private void Look(DashPath p) { Shapes++; foreach (float v in p.P) if (!float.IsFinite(v) || Math.Abs(v) > 500) { Bad++; break; } }
+}

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Engine Sound Lab</title>
+<meta name="claude:search" content="A sound mixer for a running engine. Rev it, add and remove layers such as exhaust rumble, sub bass, diesel knock, injector tick and turbo, drop in recordings, change every value while it plays, and save the result to share.">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Michroma;src:url(fonts/michroma-latin-400-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:400;src:url(fonts/barlow-latin-400-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-latin-600-normal.woff2)}
+:root{color-scheme:dark;--ink:#e6ebe8;--dim:#a3ada8;--bg:#0f1111;--panel:#191c1c;--line:#3b4240;--lit:#2fe6ac}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:20px 18px 60px;display:grid;grid-template-columns:380px 1fr;gap:28px;align-items:start}
+#side{position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:2px 10px 24px 2px;margin-left:-2px;scrollbar-width:thin}
+h1{font-size:26px;line-height:1.15;margin:0 0 14px}h2{font-size:19px;margin:26px 0 8px}h3{font-size:15px;color:var(--dim);font-weight:600;margin:16px 0 2px}
+p{margin:6px 0;color:var(--dim)}
+button,select,input[type=text],textarea{font:inherit;color:inherit;background:#262b2a;border:1px solid var(--line);border-radius:7px;min-height:44px;padding:0 13px}
+button{cursor:pointer}button:hover{background:#303735}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],button.go{background:var(--lit);border-color:var(--lit);color:#06130e;font-weight:600}
+input[type=text],textarea,select{width:100%}textarea{padding:10px 13px;min-height:74px;resize:vertical;display:block}
+:focus-visible{outline:2px solid var(--lit);outline-offset:2px}
+input[type=range]{width:100%;height:30px;margin:0;accent-color:var(--lit)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.row>.grow{flex:1}
+#rpm{font:34px/1 Michroma,Barlow,sans-serif;color:var(--lit);font-variant-numeric:tabular-nums}#rpm small{font:16px Barlow;color:var(--dim)}
+#bars{display:block;width:100%;height:92px;margin-top:12px}
+.names{display:grid;grid-template-columns:repeat(6,1fr);font-size:14px;color:var(--dim);text-align:center}
+#pedal{width:100%;min-height:60px;font-weight:600;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pedal.on{background:var(--lit);color:#06130e}
+.s{display:grid;grid-template-columns:1fr auto;gap:0 10px;font-size:15px;color:var(--dim)}.s input{grid-column:1/3}.s b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.L{border-top:1px solid var(--line);padding:10px 0}.L:last-child{border-bottom:1px solid var(--line)}
+.top{display:grid;grid-template-columns:44px minmax(130px,1.15fr) minmax(100px,1fr) minmax(100px,1fr) auto auto;gap:12px;align-items:center}
+.top label.ck{display:grid;place-items:center;height:44px}.ck input{width:22px;height:22px;accent-color:var(--lit)}
+.nm{font-weight:600}.nm small{display:block;font-weight:400;font-size:14px;color:var(--dim)}
+.L.off .nm,.L.off .s{opacity:.5}
+.more{padding:2px 0 10px 56px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 22px}
+.saved{border-top:1px solid var(--line);padding:9px 0}.saved p{font-size:15px;overflow-wrap:anywhere}
+#say{min-height:44px;color:var(--ink);font-size:15px}[hidden]{display:none!important}
+#side>.ck{display:flex;gap:10px;align-items:center;min-height:44px}#steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 22px}summary{min-height:44px;padding:10px 0;cursor:pointer}#beat{grid-template-columns:repeat(3,1fr)}
+@media(max-width:900px){main{grid-template-columns:1fr;gap:6px}#side{position:static;max-height:none;padding-right:0}#top{position:sticky;top:0;background:var(--bg);z-index:2}
+ .top{grid-template-columns:44px 1fr auto auto;gap:4px 8px}.top .s{grid-column:1/3;grid-row:2;padding-left:4px}.top .s+.s{grid-column:3/5}#beat{grid-template-columns:1fr}.more{padding-left:4px}}
+</style>
+</head>
+<body>
+<main>
+<section id="side" aria-label="Engine controls">
+  <h1>Engine Sound Lab</h1>
+  <div class="row"><button id="run" class="go grow">Start the engine</button><button id="test" class="grow">Play test run</button></div>
+  <label class="ck"><input type="checkbox" id="again" checked>Loop the test run</label>
+  <div id="rpm">0 <small>rpm</small></div>
+  <canvas id="bars" role="img" aria-label="How loud each part of the sound is, from rumble to hiss"></canvas>
+  <div class="names"><span>Rumble</span><span>Bass</span><span>Body</span><span>Knock</span><span>Clatter</span><span>Hiss</span></div>
+  <div class="row"><button id="pedal">Hold to rev</button></div>
+  <div class="s"><label for="hold">Hold revs at</label><b id="holdV"></b><input type="range" id="hold" min="0" max="1" step="0.005" value="0"></div>
+  <div class="s"><label for="work">How hard it is pulling</label><b id="workV"></b><input type="range" id="work" min="0" max="1" step="0.01" value="0.3"></div>
+  <p id="say" role="status">Press Start. Turn your speakers up a little at a time.</p>
+  <h2>Starting sound</h2>
+  <select id="preset" aria-label="Starting sound"></select>
+  <div class="row"><button id="undo" class="grow" disabled>Undo</button><button id="ab" class="grow">Hold to compare</button></div>
+  <p>Compare plays the starting sound without your changes.</p>
+  <h2>Whole engine</h2>
+  <div id="master"></div>
+</section>
+<section aria-label="Cadence, layers and saving">
+  <h2 style="margin-top:4px">Pitch and cadence</h2>
+  <div id="beat" class="grid"></div>
+  <label style="display:block;margin-top:10px">Firing pattern<select id="pat"></select></label>
+  <details><summary>Set each cylinder</summary><div id="steps"></div></details>
+  <h2>Layers</h2>
+  <div id="layers"></div>
+  <div class="row"><select id="kind" aria-label="Kind of layer to add" style="flex:1 1 200px;width:auto"></select><button id="add">Add this layer</button><button id="rec">Add a recording</button></div>
+  <input type="file" id="file" accept=".gls,.wav,.mp3,.ogg,.m4a,.flac,audio/*" multiple hidden>
+  <p>Recordings can be .gls engine samples, MP3 or WAV. They stay in this browser and are never uploaded.</p>
+  <h2>Save and share</h2>
+  <label>Name<input type="text" id="name" maxlength="60" placeholder="Closer to the 7.3"></label>
+  <label style="display:block;margin-top:8px">What still sounds wrong, or right<textarea id="note" maxlength="1500" placeholder="Knock is too sharp at idle, bass is good"></textarea></label>
+  <div class="row"><button id="save" class="go">Save this sound</button><button id="copy">Copy settings</button><button id="wav" hidden>Download a WAV</button></div>
+  <p id="where"></p>
+  <div id="list"></div>
+  <details><summary style="min-height:44px;padding:10px 0;cursor:pointer">Load copied settings</summary><textarea id="paste" aria-label="Copied settings"></textarea><div class="row"><button id="load">Load</button></div></details>
+</section>
+</main>
+<script src="engine.js"></script>
+<script src="lab.js"></script>
+</body>
+</html>

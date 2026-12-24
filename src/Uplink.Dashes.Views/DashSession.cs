@@ -1,0 +1,157 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
+using Avalonia.Threading;
+
+namespace Uplink.Dashes.Views;
+
+/// <summary>What the host has to say right now: a new frame (null when there's none since last time), and why there's no signal.</summary>
+/// <param name="Readings">A frame the dash hasn't had yet, or null.</param>
+/// <param name="Message">Shown on the dash's display when the game isn't sending, or null.</param>
+/// <param name="Status">One line for the settings page.</param>
+public readonly record struct DashFeed(DashReadings? Readings, string? Message, string Status);
+
+/// <summary>
+/// One running dash, however many places it shows: the engine, its settings, the library and the sound. The odometer and the
+/// learned top speeds count once because there is only one of these. UI thread only.
+/// </summary>
+public sealed class DashSession : IDisposable
+{
+	private readonly string _file;
+	private readonly string? _folder, _recordings;
+	private readonly Func<DashFeed> _feed;
+	private readonly DispatcherTimer _tick = new(DispatcherPriority.Render);
+	private readonly HashSet<DashView> _views = new();
+	private readonly SoundOut _out = new();
+	private readonly DashDemo _demo = new();
+	private EngineSound? _sound;
+	private Task<EngineSound>? _making;
+	private string _soundOf = "";
+	private long _last, _lastFrame, _lastSave;
+
+	public DashLibrary Library { get; private set; }
+	public DashSettings Settings { get; }
+	public DashEngine Engine { get; }
+	public DashRenderer Renderer { get; } = new();
+	/// <summary>Showing the made-up drive instead of the game.</summary>
+	public bool Demo { get; set; }
+	public string Status { get; private set; } = "";
+	/// <summary>Something the settings page shows has changed (from the dash's own knobs, or a new dash).</summary>
+	public event Action? Changed;
+
+	/// <param name="settingsFile">Where the player's choices are kept.</param>
+	/// <param name="dashFolder">The player's own dash files, or null.</param>
+	/// <param name="recordings">The player's own engine recordings, in a folder per dash id, or null.</param>
+	/// <param name="feed">Asked every frame.</param>
+	public DashSession(string settingsFile, string? dashFolder, string? recordings, Func<DashFeed> feed)
+	{
+		(_file, _folder, _recordings, _feed) = (settingsFile, dashFolder, recordings, feed);
+		Library = DashLibrary.Load(dashFolder);
+		Settings = DashSettings.Load(settingsFile);
+		Engine = new DashEngine(Library.Find(Settings.Dash), Settings);
+		_tick.Tick += (_, _) => Tick();
+	}
+
+	public string? Folder => _folder;
+
+	internal void Attach(DashView v) { _views.Add(v); Run(); }
+	internal void Detach(DashView v) { _views.Remove(v); Run(); }
+
+	/// <summary>Runs only while a dash shows somewhere: nothing on screen costs nothing.</summary>
+	private void Run()
+	{
+		bool want = _views.Count > 0;
+		_tick.Interval = TimeSpan.FromMilliseconds(Settings.Fps == 30 ? 33 : 16);
+		if (want && !_tick.IsEnabled) { _last = _lastFrame = Stopwatch.GetTimestamp(); _tick.Start(); }
+		else if (!want && _tick.IsEnabled) { _tick.Stop(); _out.Stop(); Save(); }
+	}
+
+	private void Tick()
+	{
+		long now = Stopwatch.GetTimestamp();
+		double dt = (now - _last) / (double)Stopwatch.Frequency, since = (now - _lastFrame) / (double)Stopwatch.Frequency;
+		_last = now;
+		if (Demo)
+		{
+			Status = "Sample drive, not the game";
+			Engine.Message = null;
+			if (since >= .05) { _lastFrame = now; Engine.Read(_demo.Next(Math.Min(since, .2)), since); }
+		}
+		else
+		{
+			DashFeed f = _feed();
+			Status = f.Status;
+			Engine.Message = f.Message;
+			// No signal: the engine winds down and the needles fall, rather than holding the last frame.
+			if (f.Message != null) { if (since >= .05) { _lastFrame = now; Engine.Read(DashReadings.None, since); } }
+			else if (f.Readings != null) { _lastFrame = now; Engine.Read(f.Readings, since); }
+		}
+		if (Engine.Step(dt)) foreach (DashView v in _views) v.InvalidateVisual();
+		Sound();
+		if ((now - _lastSave) / Stopwatch.Frequency >= 15) { _lastSave = now; Save(); }
+	}
+
+	private void Sound()
+	{
+		if (!Settings.Sound && !_out.Playing) return;
+		if (_soundOf != Engine.Dash.Id)
+		{
+			// Making an engine takes a moment, so it's done off the UI thread; the old one plays on until it's ready.
+			(_soundOf, DashDefinition d, string? own) = (Engine.Dash.Id, Engine.Dash, RecordingsFolder);
+			_making = Task.Run(() => own == null ? new EngineSound(d.Engine) : new EngineSound(d.Engine, EngineBank.Load(own), EngineMix.Load(Path.Combine(own, "sound.json"))));
+		}
+		if (_making is { IsCompleted: true } done)
+		{
+			_making = null;
+			if (done.IsCompletedSuccessfully) { _sound = done.Result; if (_out.Playing) _out.Start(_sound); }
+		}
+		if (_sound == null) return;
+		_sound.Set(Engine.Sim.Rpm, Engine.Sim.Load, Settings.Sound ? Settings.Volume : 0, Settings.Turbo, Settings.Outside);
+		if (Settings.Sound && !_out.Playing && _out.Problem == null) _out.Start(_sound);
+		else if (!Settings.Sound && _sound.Silent) _out.Stop();
+	}
+
+	/// <summary>Where recordings for the dash showing now go, or null when the host has no place for them.</summary>
+	public string? RecordingsFolder => _recordings == null ? null : Path.Combine(_recordings, Engine.Dash.Id);
+	/// <summary>Playing the player's own recordings.</summary>
+	public bool Recorded => _sound?.Recorded == true;
+	/// <summary>Makes the recordings folder if it's missing, and reads it again.</summary>
+	public void ReadRecordings()
+	{
+		try { if (RecordingsFolder is { } f) Directory.CreateDirectory(f); }
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+		_soundOf = "";
+	}
+
+	public double SoundLevel => _out.Level;
+	/// <summary>What the sound is doing, in words, so silence is never a mystery.</summary>
+	public string SoundStatus => _out.Problem ?? (!Settings.Sound ? "Sound is off." : Settings.Volume < .02 ? "The volume is at zero." : _out.Level > .01 ? "Playing. If you hear nothing, check the app's volume in the Windows mixer and which speakers are chosen." : "Ready. The engine isn't running.");
+
+	public void ToggleSound() { Settings.Sound = !Settings.Sound; if (!Settings.Sound) _out.Stop(); Apply(); }
+	public void SoundTest() { _out.Stop(); Engine.SoundTest(); Apply(); }
+	public void Jump(int part) { Demo = true; _demo.Jump(part); Apply(); }
+
+	/// <summary>A knob or button on the dash.</summary>
+	public void Press(string what) { Engine.Press(what); Apply(); }
+
+	public void Use(string dashId) { Engine.Use(Library.Find(dashId)); foreach (DashView v in _views) v.InvalidateMeasure(); Apply(); }
+
+	/// <summary>Reads the player's dashes folder again.</summary>
+	public void Reload() { Library = DashLibrary.Load(_folder); Use(Engine.Dash.Id); }
+
+	/// <summary>After any change to <see cref="Settings"/>: shows it and saves it.</summary>
+	public void Apply()
+	{
+		Engine.Touch();
+		_tick.Interval = TimeSpan.FromMilliseconds(Settings.Fps == 30 ? 33 : 16);
+		foreach (DashView v in _views) v.InvalidateVisual();
+		Save();
+		Changed?.Invoke();
+	}
+
+	private void Save() => Settings.Save(_file);
+
+	public void Dispose() { _tick.Stop(); _out.Dispose(); Save(); }
+}

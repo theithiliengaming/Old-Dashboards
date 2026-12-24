@@ -1,0 +1,337 @@
+diff --git a/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs b/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs
+index 4f32d55..e628c27 100644
+--- a/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs
++++ b/src/Uplink.Panel/Uplink.Panel.Views/AppShell.cs
+@@ -782,6 +782,7 @@ public sealed class AppShell : UserControl
+ 			"tripmeter" => Card(TripMeterHud()),
+ 			"speedo" => Card(SpeedoHud()),
+ 			"flighthud" => Card(FlightHudLive()),
++			Plugins.DashPanel => Card(new global::Uplink.Dashes.Views.DashSettingsView(DashHost.Session)),
+ 			_ when id.StartsWith("tele-", StringComparison.Ordinal) => new TelemetryPanel(_shell.Telemetry, openTab: () => Show("telemetry", "dashboard")),
+ 			"heading" => Card(RouteSettingsPanels.Live(a => HeadingTapeSettings.Changed += a, a => HeadingTapeSettings.Changed -= a,
+ 				() => (HeadingTapeSettings.Current.Shown, HeadingTapeSettings.Current.Width, HeadingTapeSettings.Current.Scale, HeadingTapeSettings.Current.SpanDeg), HeadingTapeHud)),
+diff --git a/src/Uplink.Panel/Uplink.Panel.Views/CustomTabView.cs b/src/Uplink.Panel/Uplink.Panel.Views/CustomTabView.cs
+index 7c2d268..8695f2b 100644
+--- a/src/Uplink.Panel/Uplink.Panel.Views/CustomTabView.cs
++++ b/src/Uplink.Panel/Uplink.Panel.Views/CustomTabView.cs
+@@ -212,7 +212,7 @@ public sealed class CustomTabView : UserControl
+ 				_hud.Add((item.Id, rule));
+ 			}
+ 			Border card = RouteBarLook.Panel(UiTheme.Brush(item.Kind == CustomTabs.Hud ? 0xFFFD904Cu : 0xFF3DC9D6u));
+-			card.Width = item.Kind == CustomTabs.Hud ? 380.0 : TelemetryModuleView.PanelWidth + 26.0;
++			card.Width = item.Kind == CustomTabs.Hud ? 380.0 : (item.Id == Plugins.DashPanel ? DashHost.Width : TelemetryModuleView.PanelWidth) + 26.0;
+ 			card.Margin = new Thickness(0.0, 0.0, Ui.S12, Ui.S12);
+ 			card.VerticalAlignment = VerticalAlignment.Top;
+ 			card.Child = inside;
+diff --git a/src/Uplink.Panel/Uplink.Panel.Views/PanelPreview.cs b/src/Uplink.Panel/Uplink.Panel.Views/PanelPreview.cs
+index 87dca11..8a2bd7c 100644
+--- a/src/Uplink.Panel/Uplink.Panel.Views/PanelPreview.cs
++++ b/src/Uplink.Panel/Uplink.Panel.Views/PanelPreview.cs
+@@ -45,6 +45,7 @@ public static class PanelPreview
+ 			"flighthud" => Lines(("GATE", "3 / 8 · 640 m ↑40"), ("CLOCK", "01:47.2"), ("ALT", "412 m"), ("SPLIT", "+0.6 s")),
+ 			"party" => Lines(("Ithi1ien", "1st · 6.2 km"), ("Rook", "2nd · +4.1 s"), ("Vela", "3rd · +9.8 s")),
+ 			"team" => Lines(("Team Orange", "2 of 3 in"), ("Team Cyan", "3 of 3 in")),
++			Plugins.DashPanel => new global::Uplink.Dashes.Views.DashView(DashHost.Session) { Width = 256 },
+ 			_ when id.StartsWith("tele-", StringComparison.Ordinal) => Lines(("SPEED", "212 m/s"), ("THROTTLE", "68 %"), ("G", "2.1")),
+ 			_ => new TextBlock { Text = "panel", Foreground = Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+ 		};
+diff --git a/src/Uplink.Panel/Uplink.Panel.Views/PluginPages.cs b/src/Uplink.Panel/Uplink.Panel.Views/PluginPages.cs
+index 2ad845e..2afc9a6 100644
+--- a/src/Uplink.Panel/Uplink.Panel.Views/PluginPages.cs
++++ b/src/Uplink.Panel/Uplink.Panel.Views/PluginPages.cs
+@@ -37,7 +37,7 @@ public static class PanelCards
+ 			all.Children.Clear();
+ 			cards.Clear();
+ 			var panels = AppLook.Current.PanelOrder(OverlayPanels.All(shell, PanelList.ScreenOf(all)), p => p.Id).ToList();
+-			var groups = new[] { Plugins.CoDriver, Plugins.CoPilot, Plugins.Uplink }
++			var groups = new[] { Plugins.CoDriver, Plugins.CoPilot, Plugins.Dashes, Plugins.Uplink }
+ 				.Where(Plugins.On)
+ 				.Select(g => (Plugin: g, Panels: panels.Where(p => Plugins.PluginsOfPanel(p.Id).Contains(g)).ToList()))
+ 				.Where(g => g.Panels.Count > 0).ToList();
+@@ -53,7 +53,7 @@ public static class PanelCards
+ 				all.Children.Add(group);
+ 				first = false;
+ 			}
+-			int hidden = new[] { Plugins.CoDriver, Plugins.CoPilot }.Count(p => !Plugins.On(p));
++			int hidden = new[] { Plugins.CoDriver, Plugins.CoPilot, Plugins.Dashes }.Count(p => !Plugins.On(p));
+ 			if (hidden > 0) all.Children.Add(new TextBlock { Text = "Panels of plugins that are switched off aren't listed: Plugins switches them back on.", FontSize = 12, Foreground = Muted, Margin = new Thickness(0, 4, 0, 0) });
+ 		}
+ 
+diff --git a/src/Uplink.Panel/Uplink.Panel.Views/TelemetryModules.cs b/src/Uplink.Panel/Uplink.Panel.Views/TelemetryModules.cs
+index 950274f..ad82087 100644
+--- a/src/Uplink.Panel/Uplink.Panel.Views/TelemetryModules.cs
++++ b/src/Uplink.Panel/Uplink.Panel.Views/TelemetryModules.cs
+@@ -66,6 +66,13 @@ public sealed class TelemetryModuleView : Border
+ 	public TelemetryModuleView(TelemetryPanelInfo info, bool onGame)
+ 	{
+ 		_info = info;
++		if (info.Id == Plugins.DashPanel)
++		{
++			// The dash draws itself, rim and all, and reads the game on its own clock.
++			Width = DashHost.Width;
++			Child = new global::Uplink.Dashes.Views.DashView(DashHost.Session);
++			return;
++		}
+ 		Width = PanelWidth;
+ 		CornerRadius = new CornerRadius(6);
+ 		ClipToBounds = true;
+@@ -94,6 +101,7 @@ public sealed class TelemetryModuleView : Border
+ 
+ 	public void Update(TelemetryData d)
+ 	{
++		if (_info.Id == Plugins.DashPanel) return;
+ 		bool has = d.Has(_info.Part);
+ 		_missing.IsVisible = !has;
+ 		_missing.Text = !d.Live ? "No telemetry - " + (d.Status == TelemetryStatus.Off ? "switch it on in the Telemetry tab ▸ Connection" : TelemetryText.Status(d.Status)) : "No data now · shows " + _info.Missing.ToLowerInvariant();
+diff --git a/src/Uplink.Panel/Uplink.Panel.csproj b/src/Uplink.Panel/Uplink.Panel.csproj
+index 4fd045b..d4b92bf 100644
+--- a/src/Uplink.Panel/Uplink.Panel.csproj
++++ b/src/Uplink.Panel/Uplink.Panel.csproj
+@@ -25,6 +25,7 @@
+     <EmbeddedResource Include="interstellar-logo.png" LogicalName="interstellar-logo.png" />
+     <EmbeddedResource Include="Brand/*.png" LogicalName="brand/%(Filename)%(Extension)" />
+     <AvaloniaResource Include="Assets/**" />
++    <Compile Include="../Uplink.Dashes.App/DashTelemetry.cs" Link="Uplink.Panel/DashTelemetry.cs" />
+   </ItemGroup>
+   <ItemGroup>
+     <ProjectReference Include="../Uplink.Capture/Uplink.Capture.csproj" />
+@@ -39,6 +40,7 @@
+     <ProjectReference Include="../Uplink.Link/Uplink.Link.csproj" />
+     <ProjectReference Include="../Uplink.Time/Uplink.Time.csproj" />
+     <ProjectReference Include="../Uplink.Telemetry/Uplink.Telemetry.csproj" />
++    <ProjectReference Include="../Uplink.Dashes.Views/Uplink.Dashes.Views.csproj" />
+   </ItemGroup>
+   <ItemGroup Condition="'$(OfflineRefs)' != 'true'">
+     <PackageReference Include="Avalonia" Version="11.3.18" />
+diff --git a/src/Uplink.Panel/Uplink.Panel/GameTelemetrySettings.cs b/src/Uplink.Panel/Uplink.Panel/GameTelemetrySettings.cs
+index 2317dd1..8157551 100644
+--- a/src/Uplink.Panel/Uplink.Panel/GameTelemetrySettings.cs
++++ b/src/Uplink.Panel/Uplink.Panel/GameTelemetrySettings.cs
+@@ -63,8 +63,12 @@ public sealed class GameTelemetryHub : IDisposable
+ 	private readonly object _gate = new();
+ 	private readonly LinkedList<TelemetryEvent> _log = new();
+ 
++	/// <summary>The app's one hub, for panels that read it themselves (the Dash).</summary>
++	public static GameTelemetryHub? Current { get; private set; }
++
+ 	public GameTelemetryHub()
+ 	{
++		Current = this;
+ 		_client.StatusChanged += () => StatusChanged?.Invoke();
+ 		_client.GameEvent += e =>
+ 		{
+diff --git a/src/Uplink.Panel/Uplink.Panel/MainWindow.cs b/src/Uplink.Panel/Uplink.Panel/MainWindow.cs
+index ed06c9a..49505b1 100644
+--- a/src/Uplink.Panel/Uplink.Panel/MainWindow.cs
++++ b/src/Uplink.Panel/Uplink.Panel/MainWindow.cs
+@@ -279,6 +279,8 @@ public class MainWindow : Window
+ 		bool update = now >= _teleNext;
+ 		if (update) _teleNext = now + 200;
+ 		Views.TelemetryData? data = null;
++		// The Dashes plugin was switched off: its window goes with it.
++		if (!Plugins.On(Plugins.Dashes) && _teleWindows.Remove(Plugins.DashPanel, out Views.TelemetryOverlayWindow? gone)) gone.Close();
+ 		foreach (TelemetryPanelInfo info in TelemetryPanelsSettings.All)
+ 		{
+ 			GroupPanelPlace place = settings.Place(info.Id);
+diff --git a/src/Uplink.Panel/Uplink.Panel/OverlayPanels.cs b/src/Uplink.Panel/Uplink.Panel/OverlayPanels.cs
+index ae144eb..f3c3f37 100644
+--- a/src/Uplink.Panel/Uplink.Panel/OverlayPanels.cs
++++ b/src/Uplink.Panel/Uplink.Panel/OverlayPanels.cs
+@@ -497,14 +497,15 @@ public static class OverlayPanels
+ 		foreach (TelemetryPanelInfo info in TelemetryPanelsSettings.All)
+ 		{
+ 			string tid = info.Id;
+-			list.Add(GroupPanel(shell, tid, "Telemetry · " + info.Name, info.What,
++			bool dash = tid == Plugins.DashPanel;
++			list.Add(GroupPanel(shell, tid, dash ? info.Name : "Telemetry · " + info.Name, info.What,
+ 				() => TelemetryPanelsSettings.Current.Place(tid), p => TelemetryPanelsSettings.Set(TelemetryPanelsSettings.Current.WithPlace(tid, p)), game,
+ 				() => shell.Telemetry.Status switch
+ 				{
+ 					Uplink.Telemetry.TelemetryStatus.Off => "Game telemetry is off - switch it on in the Telemetry tab ▸ Connection",
+ 					Uplink.Telemetry.TelemetryStatus.Connected or Uplink.Telemetry.TelemetryStatus.Sample => null,
+ 					_ => shell.Telemetry.StatusText
+-				}));
++				}, dash ? (DashHost.Width, DashHost.Height, 0.4, 5.0) : null));
+ 		}
+ 
+ 		// An event in force can switch panels off.
+@@ -550,22 +551,23 @@ public static class OverlayPanels
+ 		a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
+ 
+ 	private static OverlayPanel GroupPanel(ShellViewModel shell, string id, string name, string what, Func<GroupPanelPlace> get, Action<GroupPanelPlace> set,
+-		(double X, double Y, double W, double H, bool Found) game, Func<string?> problem) => new()
++		(double X, double Y, double W, double H, bool Found) game, Func<string?> problem,
++		(double W, double H, double MinScale, double MaxScale)? own = null) => new()
+ 	{
+ 		Id = id,
+ 		Name = name,
+ 		What = what,
+ 		GetShown = () => get().Shown,
+ 		SetShown = on => set(get() with { Shown = on }),
+-		BaseSize = () => (280, 200),
++		BaseSize = () => own is { } b ? (b.W, b.H) : (280, 200),
+ 		GetScale = () => get().Scale,
+-		MinScale = 0.6,
+-		MaxScale = 2.5,
+-		GetRect = () => { var p = get(); return Anchored(p.Anchor, p.PadX, p.PadY, game, SizeOf(id, p.Scale, (280, 200))); },
++		MinScale = own?.MinScale ?? 0.6,
++		MaxScale = own?.MaxScale ?? 2.5,
++		GetRect = () => { var p = get(); return Anchored(p.Anchor, p.PadX, p.PadY, game, SizeOf(id, p.Scale, own is { } b ? (b.W, b.H) : (280, 200))); },
+ 		Place = (left, top, scale) =>
+ 		{
+-			double sc = Math.Round(Math.Clamp(scale, 0.6, 2.5), 2);
+-			var size = SizeOf(id, sc, (280 * sc, 200 * sc));
++			double sc = Math.Round(Math.Clamp(scale, own?.MinScale ?? 0.6, own?.MaxScale ?? 2.5), 2);
++			var size = SizeOf(id, sc, own is { } b ? (b.W, b.H) : (280 * sc, 200 * sc));
+ 			var (anchor, padX, padY) = PadsFor(left, top, size, game);
+ 			set(get() with { Scale = sc, Anchor = anchor, PadX = padX, PadY = padY });
+ 		},
+diff --git a/src/Uplink.Panel/Uplink.Panel/Plugins.cs b/src/Uplink.Panel/Uplink.Panel/Plugins.cs
+index 38d218d..1c0e58c 100644
+--- a/src/Uplink.Panel/Uplink.Panel/Plugins.cs
++++ b/src/Uplink.Panel/Uplink.Panel/Plugins.cs
+@@ -18,6 +18,8 @@ public sealed record PluginInfo
+ 	public required string About { get; init; }
+ 	/// <summary>Not switched on by default and not listed until it's ready (Industry has its logo already).</summary>
+ 	public bool Ready { get; init; } = true;
++	/// <summary>Off until the racer switches it on (extras that no event needs).</summary>
++	public bool OptIn { get; init; }
+ }
+ 
+ /// <summary>
+@@ -29,6 +31,7 @@ public static class Plugins
+ 	public const string CoDriver = "codriver";
+ 	public const string CoPilot = "copilot";
+ 	public const string Industry = "industry";
++	public const string Dashes = "dashes";
+ 	/// <summary>Panels that belong to Uplink itself (telemetry, the Game HUD, party and team status).</summary>
+ 	public const string Uplink = "uplink";
+ 
+@@ -48,6 +51,11 @@ public static class Plugins
+ 		{
+ 			Id = Industry, Name = "Industry", Lead = "", Logo = "industry-logo", Ready = false,
+ 			About = "Industry events: salvage, cargo and mining sprints and series, with run logging and standings."
++		},
++		new PluginInfo
++		{
++			Id = Dashes, Name = "Dashes", Lead = "", Logo = "dashes-logo", OptIn = true,
++			About = "Dashboards styled after real cars and trucks, driven by the game's telemetry: working gauges, warning lamps, an odometer, a backlight and an engine you can hear. Just for fun - no event needs it."
+ 		}
+ 	};
+ 
+@@ -57,7 +65,7 @@ public static class Plugins
+ 	public static PluginInfo? Find(string id) => All.FirstOrDefault(p => p.Id == id);
+ 
+ 	private static string FilePath => Path.Combine(global::Uplink.Contracts.UserData.Folder, "plugins.json");
+-	private static HashSet<string>? _off;
++	private static HashSet<string>? _off, _on;
+ 
+ 	public static event Action? Changed;
+ 
+@@ -71,6 +79,7 @@ public static class Plugins
+ 				_off = File.Exists(FilePath) && JsonSerializer.Deserialize<PluginsFile>(File.ReadAllText(FilePath)) is { } f
+ 					? new HashSet<string>(f.Off ?? new List<string>(), StringComparer.Ordinal)
+ 					: new HashSet<string>(StringComparer.Ordinal);
++				_on = File.Exists(FilePath) && JsonSerializer.Deserialize<PluginsFile>(File.ReadAllText(FilePath)) is { On: { } on } ? new HashSet<string>(on, StringComparer.Ordinal) : null;
+ 			}
+ 			catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _off = new HashSet<string>(StringComparer.Ordinal); }
+ 			return _off;
+@@ -80,15 +89,20 @@ public static class Plugins
+ 	private sealed class PluginsFile
+ 	{
+ 		public List<string>? Off { get; set; }
++		/// <summary>Opt-in plugins that were switched on.</summary>
++		public List<string>? On { get; set; }
+ 	}
+ 
+ 	/// <summary>On unless switched off (Uplink's own panels are always on; plugins not ready yet are off).</summary>
+-	public static bool On(string id) => id == Uplink || (Find(id) is { Ready: true } && !Off.Contains(id));
++	public static bool On(string id) => id == Uplink || (Find(id) is { Ready: true } p && (p.OptIn ? OptedIn.Contains(id) : !Off.Contains(id)));
++
++	private static HashSet<string> OptedIn { get { _ = Off; return _on ??= new HashSet<string>(StringComparer.Ordinal); } }
+ 
+ 	public static void Set(string id, bool on)
+ 	{
+-		if (id == Uplink || (on ? !Off.Remove(id) : !Off.Add(id))) return;
+-		try { File.WriteAllText(FilePath, JsonSerializer.Serialize(new PluginsFile { Off = Off.OrderBy(x => x).ToList() })); }
++		if (id == Uplink) return;
++		if (Find(id) is { OptIn: true } ? (on ? !OptedIn.Add(id) : !OptedIn.Remove(id)) : (on ? !Off.Remove(id) : !Off.Add(id))) return;
++		try { File.WriteAllText(FilePath, JsonSerializer.Serialize(new PluginsFile { Off = Off.OrderBy(x => x).ToList(), On = OptedIn.Count == 0 ? null : OptedIn.OrderBy(x => x).ToList() })); }
+ 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+ 		Changed?.Invoke();
+ 	}
+@@ -96,11 +110,15 @@ public static class Plugins
+ 	/// <summary>The look the app leads with: Co-Pilot when it's the only one of the two on, else Co-Driver.</summary>
+ 	public static string Flavour => !On(CoDriver) && On(CoPilot) ? AppFlavour.Pilot : AppFlavour.Driver;
+ 
++	/// <summary>The Dashes plugin's panel: a telemetry panel, so an event's telemetry rule covers it.</summary>
++	public const string DashPanel = "tele-dash";
++
+ 	/// <summary>Which plugin a panel on the game belongs to.</summary>
+ 	public static string OfPanel(string panelId) => panelId switch
+ 	{
+ 		"routebar" or "position" or "notes" or "turn" or "navmap" or "rallycards" or "tripmeter" or "speedo" => CoDriver,
+ 		"flighthud" or "heading" => CoPilot,
++		DashPanel => Dashes,
+ 		_ => Uplink
+ 	};
+ 
+diff --git a/src/Uplink.Panel/Uplink.Panel/TelemetryPanelsSettings.cs b/src/Uplink.Panel/Uplink.Panel/TelemetryPanelsSettings.cs
+index ea8d813..59f362c 100644
+--- a/src/Uplink.Panel/Uplink.Panel/TelemetryPanelsSettings.cs
++++ b/src/Uplink.Panel/Uplink.Panel/TelemetryPanelsSettings.cs
+@@ -16,7 +16,10 @@ public sealed record TelemetryPanelInfo(string Id, string Name, string What, str
+ /// </summary>
+ public sealed record TelemetryPanelsSettings
+ {
+-	public static readonly IReadOnlyList<TelemetryPanelInfo> All = new TelemetryPanelInfo[]
++	/// <summary>The panels to offer now: the Dash only while its plugin is on.</summary>
++	public static IReadOnlyList<TelemetryPanelInfo> All => Plugins.On(Plugins.Dashes) ? WithDash : Own;
++
++	private static readonly IReadOnlyList<TelemetryPanelInfo> Own = new TelemetryPanelInfo[]
+ 	{
+ 		new("tele-flight", "Flight", "Speed, heading, altitude, height above ground, climb, G, landed, gear and VTOL", "vehicle.state.flight", "At a vehicle's controls"),
+ 		new("tele-vehicle", "Vehicle", "Name, maker, type, health, master mode, lights and doors", "vehicle.state", "At a vehicle's controls"),
+@@ -32,8 +35,10 @@ public sealed record TelemetryPanelsSettings
+ 		new("tele-game", "Game & Performance", "Game state and mode; with Game Telemetry Debug Info on: FPS, frame times, VRAM, ping, server FPS, shard", "game", "While the game runs"),
+ 		new("tele-events", "Events", "Spawned, died, downed, took or left a seat, respawned", "", "")
+ 	};
++	private static readonly IReadOnlyList<TelemetryPanelInfo> WithDash = Own.Append(
++		new TelemetryPanelInfo(Plugins.DashPanel, "Dash", "A car or truck dashboard showing your vehicle: speed, revs, fuel, hull, shields and warning lamps", "", "")).ToList();
+ 
+-	public static TelemetryPanelInfo? Find(string id) => All.FirstOrDefault(p => p.Id == id);
++	public static TelemetryPanelInfo? Find(string id) => WithDash.FirstOrDefault(p => p.Id == id);
+ 
+ 	/// <summary>Panels hidden from the Telemetry tab's dashboard (shown by default).</summary>
+ 	public List<string> HiddenInApp { get; init; } = new();
+@@ -43,6 +48,7 @@ public sealed record TelemetryPanelsSettings
+ 	public GroupPanelPlace Place(string id)
+ 	{
+ 		if (OnGame.TryGetValue(id, out GroupPanelPlace? p)) return p;
++		if (id == Plugins.DashPanel) return new GroupPanelPlace { Shown = false, Anchor = ScreenAnchor.BottomCentre, PadX = 0, PadY = 20 };
+ 		int i = Math.Max(0, All.ToList().FindIndex(x => x.Id == id));
+ 		// Default places: down the right-hand side, then a second column.
+ 		return new GroupPanelPlace { Shown = false, Anchor = ScreenAnchor.TopRight, PadX = 30 + i / 4 * 330, PadY = 120 + i % 4 * 200 };
+@@ -77,7 +83,7 @@ public sealed record TelemetryPanelsSettings
+ 	{
+ 		var clean = settings.OnGame.ToDictionary(kv => kv.Key, kv => kv.Value with
+ 		{
+-			Scale = Math.Clamp(kv.Value.Scale, 0.6, 2.5),
++			Scale = Math.Clamp(kv.Value.Scale, kv.Key == Plugins.DashPanel ? 0.4 : 0.6, kv.Key == Plugins.DashPanel ? 5.0 : 2.5),
+ 			PadX = Math.Clamp(kv.Value.PadX, 0, 5000),
+ 			PadY = Math.Clamp(kv.Value.PadY, 0, 5000)
+ 		});
+diff --git a/src/Uplink.slnx b/src/Uplink.slnx
+index d113aab..b5e2a26 100644
+--- a/src/Uplink.slnx
++++ b/src/Uplink.slnx
+@@ -1,6 +1,9 @@
+ <Solution>
+   <Project Path="Uplink.Capture/Uplink.Capture.csproj" />
+   <Project Path="Uplink.Contracts/Uplink.Contracts.csproj" />
++  <Project Path="Uplink.Dashes/Uplink.Dashes.csproj" />
++  <Project Path="Uplink.Dashes.App/Uplink.Dashes.App.csproj" />
++  <Project Path="Uplink.Dashes.Views/Uplink.Dashes.Views.csproj" />
+   <Project Path="Uplink.Link/Uplink.Link.csproj" />
+   <Project Path="Uplink.MapEditor.Views/Uplink.MapEditor.Views.csproj" />
+   <Project Path="Uplink.MapEditor/Uplink.MapEditor.csproj" />

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The dash library: vehicle dashboards driven by the game's telemetry. No packages and no UI toolkit, so the same dashes run
+    in Interstellar Uplink and in the standalone app, and the checks can run anywhere.
+    Everything here is local to the player's PC: nothing in this project talks to a network (CIG Developer Terms, section 5).
+  -->
+  <PropertyGroup>
+    <AssemblyName>Uplink.Dashes</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Library/*.json" LogicalName="dash/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Fonts/*.json" LogicalName="font/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

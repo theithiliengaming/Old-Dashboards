@@ -1,0 +1,12 @@
+bin/
+obj/
+release/
+uplink/
+*.pfx
+*.env
+passphrase.dat
+connection.json
+# Recordings are never shared here: only their owner can allow that.
+*.gls
+*.wav
+*.mp3

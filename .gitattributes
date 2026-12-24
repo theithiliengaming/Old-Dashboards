@@ -1,0 +1,4 @@
+* text=auto
+*.patch -text
+*.js text eol=lf
+*.bat text eol=crlf

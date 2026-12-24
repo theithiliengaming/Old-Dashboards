@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace Uplink.Dashes;
+
+/// <summary>What the player chose for one dash.</summary>
+public sealed class DashSetup
+{
+	public string[] Gauges { get; set; } = Array.Empty<string>();
+	public string Dial { get; set; } = "rpm";
+	/// <summary>Lamp id to source id; lamps not listed keep the dash's own.</summary>
+	public Dictionary<string, string> Lamps { get; set; } = new();
+	public string Color { get; set; } = "green";
+}
+
+/// <summary>Everything the player set, plus the odometer and the top speeds learned. Saved as dashes.json.</summary>
+public sealed class DashSettings
+{
+	public string Dash { get; set; } = "";
+	public Dictionary<string, DashSetup> Setups { get; set; } = new();
+	public bool Light { get; set; } = true;
+	public double Dim { get; set; } = .9;
+	public double Cabin { get; set; } = .5;
+	/// <summary>The backlight follows the vehicle's lights.</summary>
+	public bool Follow { get; set; }
+	/// <summary>Lamps, gauge icons and the shifter say what they read on the ship.</summary>
+	public bool ShipNames { get; set; }
+	/// <summary>auto (MPH on the ground, M/S in ships), ms or mph.</summary>
+	public string Units { get; set; } = "auto";
+	/// <summary>fit (numbers fit the ship) or step (0 to 90, x10, x20).</summary>
+	public string Scale { get; set; } = "fit";
+	/// <summary>peg (needles pinned and fluttering) or light (numbers change to light speed).</summary>
+	public string Quantum { get; set; } = "peg";
+	public int Display { get; set; }
+	public bool Sound { get; set; }
+	public double Volume { get; set; } = .8;
+	public double Turbo { get; set; } = .6;
+	/// <summary>Heard beside the vehicle rather than in the cab.</summary>
+	public bool Outside { get; set; }
+	public int Fps { get; set; } = 60;
+	/// <summary>Overall size in the standalone window, .3 to 1 of what fits. In Uplink the panel's own scale does this.</summary>
+	public double Size { get; set; } = 1;
+	/// <summary>bottom, center or top of the window.</summary>
+	public string Edge { get; set; } = "center";
+	/// <summary>Metres.</summary>
+	public double Odometer { get; set; } = 123406.7e3;
+	public double Trip { get; set; }
+	/// <summary>Top speed seen (m/s) by vehicle model and mode.</summary>
+	public Dictionary<string, double> TopSpeeds { get; set; } = new();
+	// The standalone window.
+	public bool OnTop { get; set; }
+	public bool ClusterOnly { get; set; }
+	public double? WindowX { get; set; }
+	public double? WindowY { get; set; }
+	public double? WindowW { get; set; }
+
+	/// <summary>The setup for a dash, made from its own defaults the first time.</summary>
+	public DashSetup For(DashDefinition d)
+	{
+		if (!Setups.TryGetValue(d.Id, out DashSetup? s))
+		{
+			DashPreset p = DashSources.Presets.FirstOrDefault(x => x.Id == d.Preset) ?? DashSources.Presets[0];
+			Setups[d.Id] = s = new DashSetup { Gauges = p.Gauges.ToArray(), Dial = p.Dial, Color = d.Colors.Backlight };
+		}
+		if (s.Gauges.Length != 4) s.Gauges = DashSources.Presets[0].Gauges.ToArray();
+		return s;
+	}
+
+	/// <summary>Back to how it came, keeping the odometer and learned speeds.</summary>
+	public void Restore()
+	{
+		var n = new DashSettings();
+		Setups.Clear();
+		(Light, Dim, Cabin, Follow, ShipNames, Units, Scale, Quantum, Display) = (n.Light, n.Dim, n.Cabin, n.Follow, n.ShipNames, n.Units, n.Scale, n.Quantum, n.Display);
+		(Sound, Volume, Turbo, Outside, Fps, Size, Edge) = (n.Sound, n.Volume, n.Turbo, n.Outside, n.Fps, n.Size, n.Edge);
+	}
+
+	private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+	public static DashSettings Load(string file)
+	{
+		try
+		{
+			if (File.Exists(file) && JsonSerializer.Deserialize<DashSettings>(File.ReadAllText(file), Json) is { } s) return s.Clean();
+		}
+		catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+		return new DashSettings();
+	}
+
+	public void Save(string file)
+	{
+		try
+		{
+			// Written beside it first, so a crash can't leave half a file.
+			string tmp = file + ".new";
+			File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+			File.Move(tmp, file, overwrite: true);
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+	}
+
+	private DashSettings Clean()
+	{
+		double In(double v, double lo, double hi, double or) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : or;
+		Setups ??= new();
+		TopSpeeds ??= new();
+		foreach (DashSetup s in Setups.Values) { s.Gauges ??= Array.Empty<string>(); s.Lamps ??= new(); }
+		Dim = In(Dim, .15, 1, .9);
+		Cabin = In(Cabin, 0, 1, .5);
+		Volume = In(Volume, 0, 1, .8);
+		Turbo = In(Turbo, 0, 1, .6);
+		Size = In(Size, .3, 1, 1);
+		if (Edge is not ("top" or "bottom")) Edge = "center";
+		Fps = Fps == 30 ? 30 : 60;
+		Display = Math.Clamp(Display, 0, DashEngine.Displays.Count - 1);
+		return this;
+	}
+}

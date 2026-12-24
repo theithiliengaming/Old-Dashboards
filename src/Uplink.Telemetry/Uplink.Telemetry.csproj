@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Reads the Star Citizen game client's local telemetry service (gRPC on 127.0.0.1:2942).
+    Everything this project receives stays on the player's PC: nothing here is sent to Uplink Core
+    (CIG Developer Terms, section 5). The .proto files under proto/ are CIG's, unmodified; see proto/README.md.
+  -->
+  <PropertyGroup>
+    <AssemblyName>Uplink.Telemetry</AssemblyName>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.31.1" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.71.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.72.0" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+  </ItemGroup>
+  <ItemGroup>
+    <Protobuf Include="proto/sc/game/telemetry/v1/*.proto" ProtoRoot="proto" GrpcServices="Client" Access="Internal" />
+  </ItemGroup>
+</Project>

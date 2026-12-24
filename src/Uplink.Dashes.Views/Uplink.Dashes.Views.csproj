@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Draws the dash library in Avalonia: the dash itself and its settings. Used by Interstellar Uplink and by the standalone app. -->
+  <PropertyGroup>
+    <AssemblyName>Uplink.Dashes.Views</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Uplink.Dashes/Uplink.Dashes.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OfflineRefs)' != 'true'">
+    <PackageReference Include="Avalonia" Version="11.3.18" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OfflineRefs)' == 'true'">
+    <Reference Include="Avalonia.Base"><HintPath>$(OfflineRefDir)Avalonia.Base.dll</HintPath></Reference>
+    <Reference Include="Avalonia.Controls"><HintPath>$(OfflineRefDir)Avalonia.Controls.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

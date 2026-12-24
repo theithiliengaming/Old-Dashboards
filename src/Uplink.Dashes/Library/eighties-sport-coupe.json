@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "eighties-sport-coupe",
+  "name": "Eighties Sport Coupe",
+  "kind": "Sport Coupe",
+  "about": "Two matching big dials with four small gauges stacked between them, amber backlighting, and a smooth six that revs to 7,000.",
+  "by": "Interstellar eSports",
+  "width": 44, "height": 17.4,
+  "bezel": { "x": -21, "y": -7.6, "w": 42, "h": 15.2, "r": 3.4 },
+  "panel": { "x": -20, "y": -6.7, "w": 40, "h": 13.4, "r": 2.8 },
+  "arch": 0.3,
+  "colors": { "face": "#101112", "print": "#eceae2", "second": "#c4c1b6", "tick": "#e8a33a", "needle": "#ff5a2a", "bezel": "#1d1e1f", "rim": "#303133", "backlight": "amber" },
+  "speed": { "x": 11.6, "y": 0.2, "r": 4.75, "from": 225, "to": -45 },
+  "dial": { "x": -11.6, "y": 0.2, "r": 4.75, "from": 225, "to": -45 },
+  "small": [
+    { "name": "Top left", "x": -2.55, "y": 5.3, "r": 2.75 },
+    { "name": "Top right", "x": 2.55, "y": 5.3, "r": 2.75 },
+    { "name": "Bottom left", "x": -2.55, "y": -2.9, "r": 2.75, "up": true },
+    { "name": "Bottom right", "x": 2.55, "y": -2.9, "r": 2.75, "up": true }
+  ],
+  "display": { "x": 11.6, "y": -2.3, "w": 4.6, "h": 0.9 },
+  "note": { "x": 0, "y": -3.95, "w": 3, "h": 0.5 },
+  "selector": { "x": 0, "y": -5.3, "w": 5.8, "h": 0.85 },
+  "lamps": [
+    { "id": "lturn", "name": "Left Turn Signal", "icon": "left", "color": "#2fd862", "source": "left", "x": -4.4, "y": 1.25, "size": 0.85 },
+    { "id": "rturn", "name": "Right Turn Signal", "icon": "right", "color": "#2fd862", "source": "right", "x": 4.4, "y": 1.25, "size": 0.85 },
+    { "id": "beam", "name": "High Beam", "icon": "beam", "color": "#3f86ff", "source": "lights", "x": 0, "y": 1.25, "size": 0.85 },
+    { "id": "belt", "name": "Safety Belt", "icon": "belt", "color": "#ff3a2c", "source": "prox", "x": -13.2, "y": -4.2, "size": 0.9 },
+    { "id": "check", "name": "Check Engine", "text": "CHECK|ENGINE", "color": "#ffa31a", "source": "thr", "x": -11.6, "y": -5.3, "size": 0.95 },
+    { "id": "batt", "name": "Charging System", "icon": "volt", "color": "#ff3a2c", "source": "pwr", "x": -10, "y": -4.2, "size": 0.9 },
+    { "id": "brake", "name": "Brake", "icon": "brake", "color": "#ff3a2c", "source": "gear", "x": 10, "y": -4.5, "size": 1 },
+    { "id": "airbag", "name": "Oil Pressure", "icon": "oil", "color": "#ff3a2c", "source": "hit", "x": 13.2, "y": -4.5, "size": 0.9 },
+    { "id": "spare", "name": "Spare", "text": "MSL", "color": "#ff3a2c", "source": "misl", "x": 11.6, "y": -5.6, "size": 0.9 }
+  ],
+  "controls": [
+    { "does": "trip", "x": 18.4, "y": -5, "r": 0.45 },
+    { "does": "select", "x": 18.4, "y": 5, "r": 0.45 },
+    { "does": "light", "x": -18.4, "y": -5, "r": 0.75, "knob": true },
+    { "does": "dim", "x": -18.4, "y": 5, "r": 0.6, "knob": true }
+  ],
+  "engine": {
+    "sound": "Straight Six", "cylinders": 6, "clatter": 0.12, "turbo": 0, "lope": 0.12,
+    "idle": 850, "limit": 7100, "yellow": 6000, "redline": 6500,
+    "max": 8, "step": 1, "minor": 0.5, "lines": ["x 1000", "R/MIN"], "gears": [6, 11, 18, 27, 38]
+  },
+  "preset": "truck"
+}
