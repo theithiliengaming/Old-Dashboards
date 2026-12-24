@@ -7,6 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/Uplink.Telemetry/TelemetryModel.cs" Link="TelemetryModel.cs" />
+    <Compile Include="../../src/Uplink.Dashes.App/DashTelemetry.cs" Link="DashTelemetry.cs" />
     <ProjectReference Include="../../src/Uplink.Dashes/Uplink.Dashes.csproj" />
   </ItemGroup>
 </Project>

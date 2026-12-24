@@ -61,7 +61,7 @@ public sealed class DashWindow : Window
 			_s.Settings.Save(System.IO.Path.Combine(Program.Folder, "dashes.json"));
 			_settings?.Close();
 		};
-		Opened += (_, _) => OnScreen();
+		Opened += (_, _) => { OnScreen(); if (Environment.GetCommandLineArgs().Contains("--settings")) Settings(); };
 		double w = Math.Clamp(session.Settings.WindowW ?? 1100, 260, 8000);
 		Width = w;
 		Height = Math.Max(90, w / _view.Shape);

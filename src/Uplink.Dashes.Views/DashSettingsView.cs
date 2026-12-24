@@ -57,6 +57,12 @@ public sealed class DashSettingsView : UserControl
 		DashEngine e = _s.Engine;
 		_built = e.Dash.Id + _s.Library.All.Count;
 
+		Head("Telemetry");
+		Buttons(("Refresh Telemetry", _s.Refresh));
+		TextBlock check = Note("");
+		check.Opacity = .95;
+		check.LineHeight = 18;
+
 		Head("Dash");
 		Pick("Which Dash", _s.Library.All.Select(d => (d.Id, d.Name + "  ·  " + d.Kind)), () => _s.Engine.Dash.Id, v => _s.Use(v));
 		Note(e.Dash.About);
@@ -137,7 +143,7 @@ public sealed class DashSettingsView : UserControl
 		Buttons(DashDemo.Parts.Select((p, i) => (p.Name, (Action)(() => _s.Jump(i)))).ToArray());
 		TextBlock status = Note("");
 		Note("While the game is sending a vehicle, the sample is a 20-second preview, then the dash goes back to the game. Telemetry is read and shown on this PC only and is never uploaded. RPM is always simulated: the game doesn't send it.");
-		_live = () => { level.Value = _s.SoundLevel; say.Text = _s.SoundStatus; from.Text = _s.Recorded ? "Playing your own recordings." : "Playing the built-in engine, made without any recordings."; status.Text = ignition.Text = _s.Status; test.Content = _s.Engine.Testing ? "Stop the Test" : "Test the Sound"; };
+		_live = () => { check.Text = _s.Check(); level.Value = _s.SoundLevel; say.Text = _s.SoundStatus; from.Text = _s.Recorded ? "Playing your own recordings." : "Playing the built-in engine, made without any recordings."; status.Text = ignition.Text = _s.Status; test.Content = _s.Engine.Testing ? "Stop the Test" : "Test the Sound"; };
 	}
 
 	// ---- rows ----

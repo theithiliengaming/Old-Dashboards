@@ -7,12 +7,6 @@ using Avalonia.Threading;
 
 namespace Uplink.Dashes.Views;
 
-/// <summary>What the host has to say right now: a new frame (null when there's none since last time), and why there's no signal.</summary>
-/// <param name="Readings">A frame the dash hasn't had yet, or null.</param>
-/// <param name="Message">Shown on the dash's display when the game isn't sending, or null.</param>
-/// <param name="Status">One line for the settings page.</param>
-public readonly record struct DashFeed(DashReadings? Readings, string? Message, string Status);
-
 /// <summary>
 /// One running dash, however many places it shows: the engine, its settings, the library and the sound. The odometer and the
 /// learned top speeds count once because there is only one of these. UI thread only.
@@ -125,7 +119,10 @@ public sealed class DashSession : IDisposable
 			Status = f.Status;
 			Engine.Message = f.Message;
 			// No signal: the engine winds down and the needles fall, rather than holding the last frame.
-			if (f.Message != null) { if (since >= .05) { _lastFrame = now; Engine.Read(DashReadings.None, since); } }
+			// At the controls with no vehicle in the frame: the engine idles all the same, the rest waits.
+			bool sitting = f.Seat == DashSeat.Driver || (f.Seat == DashSeat.Seated && Settings.Ignition == "seat");
+			if (f.Message != null && f.Hold) { }
+			else if (f.Message != null) { if (since >= .05) { _lastFrame = now; Engine.Read(sitting ? AtTheControls : DashReadings.None, since); } }
 			else if (f.Readings != null) { _lastFrame = now; Engine.Read(f.Readings, since); }
 			// The game sends nothing about a vehicle you've left, so say how it was.
 			if (f.Message == "NO VEHICLE" && Engine.Ignition.LeftRunning is bool ran)
@@ -138,6 +135,25 @@ public sealed class DashSession : IDisposable
 		if (Engine.Step(dt)) foreach (DashView v in _views) v.InvalidateVisual();
 		Sound();
 		if ((now - _lastSave) / Stopwatch.Frequency >= 15) { _lastSave = now; Save(); }
+	}
+
+	private static readonly DashReadings AtTheControls = new() { Seated = true, Power = true, Engines = true };
+
+	/// <summary>What's arriving from the game, line by line; null when the host can't say.</summary>
+	public Func<string>? Report { get; init; }
+	/// <summary>Connects to the game again; null when the host can't.</summary>
+	public Action? Reconnect { get; init; }
+
+	/// <summary>Everything the dash is getting and making of it.</summary>
+	public string Check() => (Report?.Invoke() ?? Status) + Environment.NewLine + "Dash: " + (Demo ? "showing the sample drive" : Engine.Message is { } m ? "says " + m + (Engine.Now.Engines ? ", engine idling" : "") : Engine.Ignition.Why.Length > 0 ? Engine.Ignition.Why : "nothing to show") + Environment.NewLine + "Sound: " + SoundStatus;
+
+	/// <summary>Starts over with the game: a new connection, no sample, needles from zero.</summary>
+	public void Refresh()
+	{
+		Demo = false;
+		Engine.Read(DashReadings.None, .05);
+		Reconnect?.Invoke();
+		Apply();
 	}
 
 	private void Sound()

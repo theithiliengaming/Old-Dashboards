@@ -1,3 +1,5 @@
+using Uplink.Dashes.App;
+using Uplink.Telemetry;
 using System.Text.Json;
 using System.Numerics;
 using Uplink.Dashes;
@@ -231,6 +233,36 @@ foreach (DashDefinition d in library.All)
 	s1.Settings.Ignition = "seat"; For(s1, 1, Frame("ship", 1, 0, false, false, false, 2)); Check(s1.Now.Engines, "or always, when set to run in the seat");
 }
 
+// ---- what arrives from the game ----
+{
+	double clock = 100; int again = 0; ulong number = 1;
+	TelemetryStatus status = TelemetryStatus.Connected;
+	TelemetrySnapshot? frame = null;
+	IReadOnlyList<TelemetryField> fields = Array.Empty<TelemetryField>();
+	TelemetrySnapshot Shot(bool vehicle, TelemetryLocomotion where, bool pilot, ulong n) => new(DateTime.UtcNow, n, 0, TelemetryGameState.InGame, false, "", true, where, pilot, "", Array.Empty<string>(),
+		vehicle ? new TelemetryVehicle("Ursa", "ursa", "", TelemetryVehicleType.Ground, null, 0, null, null, null, null, null) : null);
+	var feed = new DashTelemetry(() => status, () => "Connected", () => frame, () => fields) { Clock = () => clock, Reconnect = () => again++ };
+	DashFeed Go(double seconds, Func<TelemetrySnapshot> next) { DashFeed f = default; for (double t = 0; t < seconds; t += .05) { clock += .05; frame = next(); DashFeed got = feed.Next(); if (got.Readings != null || got.Message != null) f = got; } return f; }
+
+	fields = new TelemetryField[] { new("vehicle.state.class_name", "ursa"), new("vehicle.state.type", "Ground", 2), new("vehicle.state.power.powerplants", "true", 1), new("vehicle.state.power.engines", "false", 0), new("vehicle.state.flight.instruments.speed", "0", 0) };
+	DashFeed f1 = Go(2, () => Shot(true, TelemetryLocomotion.Seated, true, number++));
+	Check(f1.Readings is { Seated: true, Ground: true } && System.Text.RegularExpressions.Regex.IsMatch(feed.Report(), "Updating: yes, (19|20|21) ") && feed.Report().Contains("Power plant: on. Engines: off"), "starting up in the seat: the rover is read, and the report says it's updating");
+	bool frozen = false;
+	for (double t = 0; t < 4; t += .05) { clock += .05; frame = Shot(true, TelemetryLocomotion.Seated, true, number); frozen |= feed.Next() is { Message: "FROZEN", Hold: true }; }
+	Check(frozen && again == 1, "the same frame again and again is noticed, and it connects again");
+	Check(Go(1, () => Shot(true, TelemetryLocomotion.Seated, true, ++number)).Readings != null, "new frames: straight back to work");
+	again = 0; clock += 30;
+	DashFeed f3 = Go(5, () => Shot(false, TelemetryLocomotion.Seated, true, ++number));
+	Check(f3 is { Message: "NO DATA", Seat: DashSeat.Driver } && again == 1 && feed.Report().Contains("Vehicle: NONE"), "at the controls with no vehicle sent: says so and connects again");
+	again = 0; Go(300, () => Shot(false, TelemetryLocomotion.Seated, true, ++number));
+	Check(again is >= 3 and <= 8, "but doesn't hammer the game: " + again + " in five minutes");
+	again = 0; Check(Go(120, () => Shot(false, TelemetryLocomotion.OnFoot, false, ++number)).Message == "NO VEHICLE" && again == 0, "on foot is no fault");
+	Check(Go(1, () => Shot(false, TelemetryLocomotion.Seated, false, ++number)) is { Message: "NOT DRIVING", Seat: DashSeat.Seated }, "a seat that isn't the driver's");
+	feed.Refresh(); status = TelemetryStatus.Connecting; clock += .05;
+	Check(again == 1 && feed.Next() is { Message: "REFRESHING", Hold: true }, "refresh connects again without dropping the needles");
+	clock += 5; Check(feed.Next().Message == "NO SIGNAL", "and says so if nothing comes back");
+}
+
 // ---- the sample gives way to the game ----
 {
 	var demo = new DashDemo();
@@ -402,4 +434,10 @@ sealed class Counter : IDashCanvas, DashRenderer.IHost
 	public void Fill(DashPath p, DashBrush b) { Look(p); foreach (DashStop s in b.Stops) if (s.At is < 0 or > 1) Bad++; }
 	public void Stroke(DashPath p, uint c, double w, bool round) { Look(p); if (!(w > 0)) Bad++; }
 	private void Look(DashPath p) { Shapes++; foreach (float v in p.P) if (!float.IsFinite(v) || Math.Abs(v) > 500) { Bad++; break; } }
+}
+
+namespace Uplink.Telemetry
+{
+	/// <summary>As in TelemetryMapper.cs, which needs the protobuf package.</summary>
+	public readonly record struct TelemetryField(string Path, string Text, double? Number = null);
 }

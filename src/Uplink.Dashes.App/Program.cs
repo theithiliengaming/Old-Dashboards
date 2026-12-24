@@ -124,11 +124,13 @@ public sealed class DashApp : Application
 		if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
 		{
 			var connection = new Connection();
-			var feed = new DashTelemetry(() => connection.Client.Status, () => connection.Words, () => connection.Client.Latest, connection.Client.LatestFields);
+			var feed = new DashTelemetry(() => connection.Client.Status, () => connection.Words, () => connection.Client.Latest, connection.Client.LatestFields) { Reconnect = connection.Connect };
 			var session = new DashSession(Path.Combine(Program.Folder, "dashes.json"), Path.Combine(Program.Folder, "dashes"), Path.Combine(Program.Folder, "dash-sounds"), feed.Next)
 			{
 				// With nothing to connect to yet, open on the sample drive so there's something to see.
-				Demo = !connection.HasPassphrase
+				Demo = !connection.HasPassphrase,
+				Report = feed.Report,
+				Reconnect = feed.Refresh
 			};
 			if (!session.Settings.SoundOffered) { session.Settings.SoundOffered = session.Settings.Sound = true; session.Apply(); }
 			desktop.MainWindow = new DashWindow(session, connection);

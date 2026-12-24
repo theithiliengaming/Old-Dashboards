@@ -46,7 +46,7 @@ jobs:
         shell: pwsh
         run: |
           $log = Join-Path $env:LOCALAPPDATA 'Interstellar\Dashes\crash.log'
-          ./tests/smoke.ps1 -Exe release/Interstellar-Dashes/Interstellar-Dashes.exe -Shot dashes.png -CrashLog $log -Keys '^%{F6}','^%{F6} ^%{F8} ^%{F9}','^%{F5}'
+          ./tests/smoke.ps1 -Exe release/Interstellar-Dashes/Interstellar-Dashes.exe -Shot dashes.png -CrashLog $log -With '--settings' -Keys '^%{F6}','^%{F6} ^%{F8} ^%{F9}','^%{F5}'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

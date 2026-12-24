@@ -26,10 +26,10 @@ public static class DashHost
 			() => GameTelemetryHub.Current?.Status ?? TelemetryStatus.Off,
 			() => GameTelemetryHub.Current?.StatusText ?? "Game telemetry is off - switch it on in the Telemetry tab ▸ Connection",
 			() => GameTelemetryHub.Current?.Latest,
-			() => GameTelemetryHub.Current?.Fields() ?? System.Array.Empty<TelemetryField>()) { Attitude = Fresh };
+			() => GameTelemetryHub.Current?.Fields() ?? System.Array.Empty<TelemetryField>()) { Attitude = Fresh, Reconnect = () => GameTelemetryHub.Current?.Reconnect() };
 		string own = UserData.In("dashes");
 		try { Directory.CreateDirectory(own); } catch (System.Exception ex) when (ex is IOException or System.UnauthorizedAccessException) { }
-		return new DashSession(UserData.In("dashes.json"), own, UserData.In("dash-sounds"), feed.Next);
+		return new DashSession(UserData.In("dashes.json"), own, UserData.In("dash-sounds"), feed.Next) { Report = feed.Report, Reconnect = feed.Refresh };
 	}
 
 	private static (double Pitch, double Bank)? _view;
