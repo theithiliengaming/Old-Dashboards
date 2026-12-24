@@ -13,7 +13,8 @@ permissions:
 
 env:
   # The Co-Driver-App version that uplink-plugin/uplink.patch is made for.
-  UPLINK_REF: 42c1763
+  UPLINK_REF: 7f148a8
+  UPLINK_VERSION: 1.5.4
 
 jobs:
   checks:
@@ -87,7 +88,8 @@ jobs:
           Rename-Item release/Uplink-with-Dashes/Uplink.Panel.exe Co-Driver.exe
           Copy-Item -Recurse uplink/assets release/Uplink-with-Dashes/Assets
           Copy-Item -Recurse uplink/maps release/Uplink-with-Dashes/maps
-          [ordered]@{ version = 'dev'; build = [int]"${{ github.run_number }}"; commit = $env:UPLINK_REF; builtUtc = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content -Encoding utf8 release/Uplink-with-Dashes/version.json
+          # The high build number stops Uplink offering its normal update, which would take the plugin out again.
+          [ordered]@{ version = $env:UPLINK_VERSION; build = 999999; commit = $env:UPLINK_REF; builtUtc = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content -Encoding utf8 release/Uplink-with-Dashes/version.json
       - name: Smoke test - it starts and stays up
         shell: pwsh
         run: ./tests/smoke.ps1 -Exe release/Uplink-with-Dashes/Co-Driver.exe -Shot uplink.png -CrashLog release/Uplink-with-Dashes/crash.log -Seconds 20
