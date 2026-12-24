@@ -19,7 +19,7 @@ internal sealed class StarterSound
 
 	public bool Sounding => _on || _level > 1e-4;
 
-	public void Mix(Span<float> left, Span<float> right, bool cranking, double volume, bool outside)
+	public void Mix(Span<float> left, Span<float> right, bool cranking, double pace, double volume, bool outside)
 	{
 		if (cranking && !_on) (_t, _stroke, _spin, _thump, _puff, _clunk) = (0, 0, 0, 0, 0, 1);
 		_on = cranking;
@@ -29,7 +29,7 @@ internal sealed class StarterSound
 		{
 			_t += 1 / Rate;
 			// It labours at first, then turns faster as the oil gives.
-			double want = _on ? .80 + .20 * Math.Min(1, _t / .9) : .25;
+			double want = _on ? pace * (.84 + .16 * Math.Min(1, _t / .9)) : .2;
 			_spin += (want - _spin) / (Rate * (_on ? .035 : .16));
 			_level += ((_on ? 1 : 0) - _level) / (Rate * (_on ? .006 : .13));
 			double strokes = (_heavy * 185 + (1 - _heavy) * 230) / 60 * _cylinders / 2 * _spin;

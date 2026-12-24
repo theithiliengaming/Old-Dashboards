@@ -19,9 +19,11 @@ public sealed class EngineSim
 	public int Gear { get; private set; } = 1;
 	/// <summary>The starter is turning it over; it hasn't caught yet.</summary>
 	public bool Cranking { get; private set; }
-	/// <summary>Start with the starter motor, or just start.</summary>
-	public bool WithStarter { get; set; } = true;
-	private double _crank, _flare, _turn;
+	/// <summary>cold (two tries after a long rest), once, always (two tries every time) or off.</summary>
+	public string Starts { get; set; } = "cold";
+	/// <summary>Seconds into starting, or below zero when it isn't.</summary>
+	private double _starting = -1, _off = StartUp.CoolsAfter;
+	private bool _cold;
 	private bool _ran;
 	/// <summary>Sine of the angle being driven, + uphill, from the climb rate and speed.</summary>
 	public double Slope { get; private set; }
@@ -64,13 +66,26 @@ public sealed class EngineSim
 		}
 		if (r.Traveling && run) rpm = e.Limit;                                      // pinned in the red
 		// From standstill the starter turns it over, then it catches, flares and settles. Already on the move, it was running.
-		if (run && !_ran) (_crank, _flare, _turn) = WithStarter && Rpm < e.Idle * .4 && r.Speed < 2 && !r.Traveling ? (e.Crank, .55, 0) : (0, 0, 0);
+		_off = run ? _off : _off + dt;
+		if (run && !_ran)
+		{
+			_starting = Starts != "off" && Rpm < e.Idle * .4 && r.Speed < 2 && !r.Traveling ? 0 : -1;
+			(_cold, _off) = (Starts == "always" || (Starts == "cold" && _off >= StartUp.CoolsAfter), 0);
+		}
+		if (!run || r.Speed > 2 || _starting > StartUp.Length(e, _cold)) _starting = -1;
 		_ran = run;
-		Cranking = run && _crank > 0;
-		if (Cranking) { _crank -= dt; load = 0; _turn += dt; rpm = Turning(e, _turn); }
-		else if (run && _flare > 0) { _flare -= dt; rpm = Math.Max(rpm, e.Idle * 1.5); }
+		Cranking = false;
+		bool starting = _starting >= 0;
+		if (starting)
+		{
+			bool caught = _starting >= StartUp.Catches(e, _cold);
+			(Cranking, double turn, double work) = StartUp.At(_starting, e, _cold);
+			// Once it has caught, the pedal works.
+			(rpm, load) = caught ? (Math.Max(rpm > e.Idle * 1.6 ? rpm : 0, turn), Math.Max(load, work)) : (turn, work);
+			_starting += dt;
+		}
 		Load = run ? r.Traveling ? 1 : load : 0;
-		Rpm = Ease(Rpm, Math.Clamp(rpm, 0, e.Limit * 1.02), Cranking ? .06 : _flare > 0 ? .12 : r.Ground && _sinceShift < .5 ? .16 : .3, dt);              // shifts are quick
+		Rpm = Ease(Rpm, Math.Clamp(rpm, 0, e.Limit * 1.02), Cranking ? .06 : starting ? .12 : r.Ground && _sinceShift < .5 ? .16 : .3, dt);              // shifts are quick
 		Oil = Ease(Oil, run ? .34 + Rpm / e.Limit * .41 : 0, .6, dt);
 		Volt = Ease(Volt, on ? (run ? .6 : .42) - load * .06 : 0, .6, dt);
 		bool hot = r.Warnings.TryGetValue("cool", out int c) && c > 2;
@@ -101,25 +116,24 @@ public sealed class EngineSim
 		return Math.Max(Gear == 1 ? _pull * .7 : 0, Revs(Gear) + _pull * .22 - .72);
 	}
 
-	/// <summary>Revs on the starter: slow, with a nod at each compression.</summary>
-	private static double Turning(EngineSpec e, double t) => e.Idle * (.24 + .025 * Math.Sin(t * 31));
-
 	/// <summary>Seconds the sound test runs: the starter, idle, rev up, hold, let off, blip, idle.</summary>
-	public const double TestSeconds = DriveSeconds + 2;
+	public const double TestSeconds = DriveSeconds + 2.5;
 	private const double DriveSeconds = 9.5;
 	// Seconds, revs (0 idle to 1 limit), load.
 	private static readonly (double T, double Revs, double Load)[] TestRun = { (0, 0, .05), (2, 0, .05), (3.8, .78, 1), (4.8, .81, .9), (6.4, .03, .05), (6.9, .01, .05), (7.4, .52, 1), (8.3, .01, .05), (DriveSeconds, 0, .05) };
 
 	/// <summary>Puts the engine where the sound test has it at <paramref name="t"/> seconds; needs no vehicle.</summary>
+	public void RunColdStart(double t, EngineSpec e) { (_ran, _starting) = (true, -1); (Cranking, Rpm, Load) = t < StartUp.Length(e, true) ? StartUp.At(t, e, true) : (false, e.Idle, .05); }
+	public double ColdSeconds(EngineSpec e) => StartUp.Length(e, true) + 2;
+
 	public void RunTest(double t, EngineSpec e)
 	{
 		Cranking = false;
 		if (t >= TestSeconds) { Rpm = Load = 0; _ran = false; return; }
-		(_ran, _crank, _flare) = (true, 0, 0);
-		double start = Math.Min(e.Crank, 1.6);
-		if (t < start) { Cranking = true; Rpm = Turning(e, t); Load = 0; return; }
-		if (t < 2) { double k = (t - start) / (2 - start); Rpm = k < .3 ? e.Idle * (.24 + 1.26 * k / .3) : e.Idle * (1.5 - .5 * (k - .3) / .7); Load = k < .3 ? .4 : .05; return; }
-		t -= 2;
+		(_ran, _starting) = (true, -1);
+		double start = StartUp.Length(e, false);
+		if (t < start) { (Cranking, Rpm, Load) = StartUp.At(t, e, false); return; }
+		t = Math.Max(0, t - start);
 		int i = 0;
 		while (i < TestRun.Length - 2 && t > TestRun[i + 1].T) i++;
 		var (a, b) = (TestRun[i], TestRun[i + 1]);
@@ -268,7 +282,7 @@ public sealed class DashEngine
 		Now = r = Ignition.Settle(r, Settings, Math.Clamp(dt, 0, .5));
 		if (r.Power && !had) _bulbCheck = 2.2;                                      // every lamp lights when the key turns
 		dt = Math.Clamp(dt, 0, .5);
-		Sim.WithStarter = Settings.Starter;
+		Sim.Starts = Settings.StartUp;
 		Sim.Step(r, Dash.Engine, dt);
 		Motion.Read(r, dt);
 		if (r.Seated && !r.Traveling && r.Speed < 3e6) { Settings.Odometer += r.Speed * dt; Settings.Trip += r.Speed * dt; }
@@ -322,7 +336,12 @@ public sealed class DashEngine
 		_clock += dt;
 		bool moved = Changed;
 		Changed = false;
-		if (_test >= 0) { _test += dt; Sim.RunTest(_test, Dash.Engine); if (_test >= EngineSim.TestSeconds) _test = -1; }
+		if (_test >= 0)
+		{
+			_test += dt;
+			if (_coldTest) { Sim.RunColdStart(_test, Dash.Engine); if (_test >= Sim.ColdSeconds(Dash.Engine)) { _test = -1; Sim.RunTest(EngineSim.TestSeconds, Dash.Engine); } }
+			else { Sim.RunTest(_test, Dash.Engine); if (_test >= EngineSim.TestSeconds) _test = -1; }
+		}
 		double to = LightOn ? 1 : 0;
 		if (Math.Abs(to - Lit) > .002) { Lit += (to - Lit) * Math.Min(1, dt / (to > 0 ? .13 : .09)); moved = true; }
 		else Lit = to;
@@ -475,7 +494,9 @@ public sealed class DashEngine
 	/// <summary>The sound test is running.</summary>
 	public bool Testing => _test >= 0;
 	/// <summary>Starts the sound test, or stops it.</summary>
-	public void SoundTest() { if (Testing) { _test = -1; Sim.RunTest(EngineSim.TestSeconds, Dash.Engine); } else { _test = 0; Settings.Sound = true; } Changed = true; }
+	public void ColdStartTest() { SoundTest(); _coldTest = Testing; }
+	private bool _coldTest;
+	public void SoundTest() { _coldTest = false; if (Testing) { _test = -1; Sim.RunTest(EngineSim.TestSeconds, Dash.Engine); } else { _test = 0; Settings.Sound = true; } Changed = true; }
 
 	public void LampTest() { _bulbCheck = 3; Changed = true; }
 

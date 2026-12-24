@@ -184,7 +184,7 @@ public sealed class EngineSound
 		if (g.Turbo != _turbo || g.Outside != _outside) { (_turbo, _outside) = (g.Turbo, g.Outside); _synth.Change(_mix.Heard(_turbo, _outside)); }
 		(_synth.Rpm, _synth.Load, _synth.Volume) = (g.Rpm, g.Load, g.Volume);
 		_synth.Process(left, right);
-		if (_bank is not { Start.Length: > 0 } b) { _starter.Mix(left, right, g.Cranking && g.Volume > 0, g.Volume, g.Outside); return; }
+		if (_bank is not { Start.Length: > 0 } b) { _starter.Mix(left, right, g.Cranking && g.Volume > 0, Math.Clamp(g.Rpm / (_e.Idle * .24), .65, 1.5), g.Volume, g.Outside); return; }
 		// A recorded start plays once as the engine catches, then hands over.
 		bool running = g.Cranking || g.Rpm > _e.Idle * .3;
 		if (running && !_wasRunning) _start = 0;

@@ -42,8 +42,8 @@ public sealed class DashSettings
 	public bool SoundOffered { get; set; }
 	public double Volume { get; set; } = .8;
 	public double Turbo { get; set; } = .6;
-	/// <summary>The starter cranks it over when the engine starts.</summary>
-	public bool Starter { get; set; } = true;
+	/// <summary>How the engine starts: cold (a diesel takes two tries after a long rest), once, always (two tries every time) or off.</summary>
+	public string StartUp { get; set; } = "cold";
 	/// <summary>Heard beside the vehicle rather than in the cab.</summary>
 	public bool Outside { get; set; }
 	/// <summary>Hotkeys that work while the game is in front.</summary>
@@ -104,7 +104,7 @@ public sealed class DashSettings
 		HotkeysOn = true;
 		Hotkeys.Clear();
 		(Pedals, ForwardKey, BackKey, ForwardStick, BackStick, RoverTop) = (n.Pedals, n.ForwardKey, n.BackKey, "", "", n.RoverTop);
-		Starter = true;
+		StartUp = "cold";
 		(Ignition, StayOn) = (n.Ignition, n.StayOn);
 		Switches.Clear();
 	}
@@ -143,6 +143,7 @@ public sealed class DashSettings
 		Dim = In(Dim, .15, 1, .9);
 		Cabin = In(Cabin, 0, 1, .5);
 		ForwardKey ??= ""; BackKey ??= ""; ForwardStick ??= ""; BackStick ??= "";
+		if (StartUp is not ("once" or "always" or "off")) StartUp = "cold";
 		RoverTop = In(RoverTop, 5, 120, 30);
 		Volume = In(Volume, 0, 1, .8);
 		Turbo = In(Turbo, 0, 1, .6);

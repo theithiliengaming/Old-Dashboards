@@ -79,7 +79,7 @@ Check(!DashReadings.From(_ => null, null).Seated, "nothing sent means nobody's d
 	Check(Of(("type", 1), ("power.powerplants", 0), ("power.engines", 1)) is { Power: true, Engines: true }, "engines on means there's power");
 	Check(Of(("type", 2), ("power.powerplants", 0), ("power.engines", 0), ("flight.instruments.speed", 12)) is { Power: true, Engines: true }, "so does moving");
 	Check(Of(("type", 1), ("power.powerplants", 1), ("power.engines", 0)) is { Power: true, Engines: false }, "engines off with the power on stays that way");
-	var idle = new EngineSim();
+	var idle = new EngineSim { Starts = "off" };
 	for (int i = 0; i < 60; i++) idle.Step(Of(("type", 1)), DashLibrary.Load(null).Find(null).Engine, .05);
 	Check(idle.Rpm > 600, "and the engine idles, so there's something to hear");
 }
@@ -202,7 +202,7 @@ foreach (DashDefinition d in library.All)
 	double idle = library.Find("nineties-diesel-pickup").Engine.Idle;
 
 	var (a, _) = Fresh();
-	For(a, 3, Frame("ursa", 2, 0, true, false, true, 1));
+	For(a, 14, Frame("ursa", 2, 0, true, false, true, 1));
 	Check(a.Now.Engines && a.Sim.Rpm > idle * .9, "the app starts while you sit in a running rover, parked: it idles, though the engines switch says off");
 	For(a, 3, Frame("ursa", 2, 0, false, false, true, 2));
 	Check(!a.Now.Power && a.Sim.Rpm < 5, "switched off, it stops, even with a system left switched on");
@@ -305,15 +305,23 @@ foreach (DashDefinition d in library.All)
 {
 	EngineSpec spec = library.Find("nineties-diesel-pickup").Engine;
 	var on = new DashReadings { Seated = true, Power = true, Engines = true, Ground = true };
-	var motor = new EngineSim(); double cranked = 0, peak = 0; bool slow = true;
+	var motor = new EngineSim { Starts = "once" }; double cranked = 0, peak = 0; bool slow = true;
 	for (double t = 0; t < 6; t += .05) { motor.Step(on, spec, .05); if (motor.Cranking) { cranked += .05; slow &= motor.Rpm < spec.Idle * .35 && motor.Load == 0; } else peak = Math.Max(peak, motor.Rpm); }
 	Check(slow, "on the starter it turns slowly");
 	Near(cranked, spec.Crank, .11, "it cranks for as long as the dash says"); Check(peak > spec.Idle * 1.15, "catches with a flare"); Near(motor.Rpm, spec.Idle, 15, "and settles to idle");
 	for (double t = 0; t < 1; t += .05) motor.Step(on, spec, .05); Check(!motor.Cranking, "running, it doesn't crank again");
 	for (double t = 0; t < 3; t += .05) motor.Step(DashReadings.None, spec, .05); motor.Step(on, spec, .05); Check(motor.Cranking, "off and on again, it does");
 	var going = new EngineSim(); going.Step(on with { Speed = 15 }, spec, .05); Check(!going.Cranking, "already moving, it was running all along");
-	var quiet = new EngineSim { WithStarter = false }; quiet.Step(on, spec, .05); Check(!quiet.Cranking, "and not when switched off");
+	var quiet = new EngineSim { Starts = "off" }; quiet.Step(on, spec, .05); Check(!quiet.Cranking, "and not when switched off");
 
+	// Cold: two tries.
+	(int Tries, double Caught, double High) Begin(EngineSim m, EngineSpec sp, double secs) { int n = 0; bool was = false; double at = -1, high = 0; for (double t = 0; t < secs; t += .05) { m.Step(on, sp, .05); if (m.Cranking && !was) n++; if (was && !m.Cranking) at = t; was = m.Cranking; high = Math.Max(high, m.Rpm); } return (n, at, high); }
+	var cold = new EngineSim(); var began = Begin(cold, spec, 20);
+	Check(began.Tries == 2 && began.Caught is > 4 and < 8 && began.High < spec.Idle * 1.5, $"a cold diesel takes two tries, and catches after {began.Caught:0.0} s"); Near(cold.Rpm, spec.Idle, 15, "then settles");
+	for (double t = 0; t < 60; t += .05) cold.Step(DashReadings.None, spec, .05); Check(Begin(cold, spec, 10).Tries == 1, "a minute later it's still warm: one try");
+	for (double t = 0; t < 700; t += .5) cold.Step(DashReadings.None, spec, .5); Check(Begin(cold, spec, 12).Tries == 2, "after a long rest, two again");
+	Check(Begin(new EngineSim(), library.Find("seventies-pickup").Engine, 10).Tries == 1, "a petrol V8 catches on the first");
+	var hurry = new EngineSim(); hurry.Step(on, spec, .05); hurry.Step(on with { Speed = 5 }, spec, .05); Check(!hurry.Cranking, "driving off ends the starting");
 	var voice = new EngineSound(spec); var l = new float[4410]; var r2 = new float[4410]; double Loud() { voice.Fill(l, r2); return Math.Sqrt(l.Average(x => (double)x * x)); }
 	voice.Set(spec.Idle * .24, 0, .8, .6, false, true); double top = 0; for (int i = 0; i < 12; i++) top = Math.Max(top, Loud());
 	Check(top is > .03 and < .6 && l.All(float.IsFinite), "the starter is heard: " + top.ToString("0.000"));

@@ -232,6 +232,7 @@ public sealed class DashSession : IDisposable
 	public string SoundStatus => _soundProblem ?? _out.Problem ?? (!Settings.Sound ? "Sound is off." : Settings.Volume < .02 ? "The volume is at zero." : _out.Level > .01 ? "Playing. If you hear nothing, check the app's volume in the Windows mixer and which speakers are chosen." : "Ready, but the engine isn't running. " + Status);
 
 	public void ToggleSound() { Settings.Sound = !Settings.Sound; if (!Settings.Sound) _out.Stop(); Apply(); }
+	public void ColdStartTest() { _out.Stop(); Engine.ColdStartTest(); Apply(); }
 	public void SoundTest() { _out.Stop(); Engine.SoundTest(); Apply(); }
 	public void Jump(int part) { Demo = true; _demo.Jump(part); Apply(); }
 
