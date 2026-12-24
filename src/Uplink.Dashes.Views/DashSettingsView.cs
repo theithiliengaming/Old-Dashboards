@@ -96,6 +96,7 @@ public sealed class DashSettingsView : UserControl
 		Note("The game doesn't send a top speed, so the dash learns it for each vehicle as you drive.");
 		Buttons(("Forget Learned Top Speeds", () => { e.ForgetTopSpeeds(); _s.Apply(); }));
 		Pick("Engine Runs", new[] { ("auto", "When the vehicle is on"), ("seat", "Whenever you're at the controls") }, () => c.Ignition, v => c.Ignition = v);
+		Pick("When You Get Out", new[] { ("on", "Leave it running, if it was on"), ("off", "Turn the dash off") }, () => c.StayOn ? "on" : "off", v => c.StayOn = v == "on");
 		TextBlock ignition = Note("");
 		Head("Rovers");
 		Note("This version of the game sends no speed for ground vehicles. In Uplink the speed is measured from your position while position reading is on. Otherwise it's estimated from the drive keys, so hills, walls and mud don't show.");

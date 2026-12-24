@@ -121,16 +121,33 @@ public sealed class DashSession : IDisposable
 			// No signal: the engine winds down and the needles fall, rather than holding the last frame.
 			// At the controls with no vehicle in the frame: the engine idles all the same, the rest waits.
 			bool sitting = f.Seat == DashSeat.Driver || (f.Seat == DashSeat.Seated && Settings.Ignition == "seat");
+			// Out of the seat: what was left running goes on running. Menus, loading or a lost signal end it.
+			bool out_ = f.Message is "NO VEHICLE" or "NOT DRIVING" && !sitting;
+			if (f.Message != null && !f.Hold && !sitting && !out_) _left = null;
+			bool parked = out_ && Settings.StayOn && _left != null;
 			if (f.Message != null && f.Hold) { }
-			else if (f.Message != null) { if (since >= .05) { _lastFrame = now; Engine.Read(sitting ? Rover(f, since) : DashReadings.None, since); if (!sitting) _rover.Stop(); } }
-			else if (f.Readings != null) { _lastFrame = now; Engine.Read(f.Readings, since); }
+			else if (f.Message != null)
+			{
+				if (since >= .05)
+				{
+					_lastFrame = now;
+					Engine.Read(sitting ? Rover(f, since) : parked ? _left! : DashReadings.None, since);
+					if (sitting) _left = Engine.Now.Parked(); else _rover.Stop();
+				}
+			}
+			else if (f.Readings != null) { _lastFrame = now; Engine.Read(f.Readings, since); _left = Engine.Now.Parked(); }
 			if (sitting && !f.Hold)
 			{
 				Engine.Message = null;
 				Status += f.Speed != null ? " Speed comes from Uplink's position reading." : Settings.Pedals ? " Speed is estimated from the drive keys." : " Speed from the drive keys is switched off.";
 			}
+			if (parked)
+			{
+				Engine.Message = null;
+				Status = "You got out and left it running. The game sends nothing more until you're back at the controls.";
+			}
 			// The game sends nothing about a vehicle you've left, so say how it was.
-			if (f.Message == "NO VEHICLE" && Engine.Ignition.LeftRunning is bool ran)
+			else if (f.Message == "NO VEHICLE" && Engine.Ignition.LeftRunning is bool ran)
 			{
 				Engine.Message = ran ? "LEFT ON" : "LEFT OFF";
 				Status += ran ? " You left the last one running." : " You left the last one switched off.";
@@ -142,6 +159,7 @@ public sealed class DashSession : IDisposable
 		if ((now - _lastSave) / Stopwatch.Frequency >= 15) { _lastSave = now; Save(); }
 	}
 
+	private DashReadings? _left;
 	private readonly RoverDrive _rover = new();
 	private readonly PedalReader _pedals = new();
 
@@ -166,6 +184,7 @@ public sealed class DashSession : IDisposable
 	public void Refresh()
 	{
 		Demo = false;
+		_left = null;
 		Engine.Read(DashReadings.None, .05);
 		Reconnect?.Invoke();
 		Apply();

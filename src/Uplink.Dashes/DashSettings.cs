@@ -58,6 +58,8 @@ public sealed class DashSettings
 	public double Trip { get; set; }
 	/// <summary>auto (worked out from what the game sends) or seat (running whenever you're at the controls).</summary>
 	public string Ignition { get; set; } = "auto";
+	/// <summary>A vehicle left running keeps the dash on, idling, after you get out.</summary>
+	public bool StayOn { get; set; } = true;
 	/// <summary>Work out a rover's speed from the drive keys when nothing better is known.</summary>
 	public bool Pedals { get; set; } = true;
 	public string ForwardKey { get; set; } = "W";
@@ -97,7 +99,7 @@ public sealed class DashSettings
 		HotkeysOn = true;
 		Hotkeys.Clear();
 		(Pedals, ForwardKey, BackKey, RoverTop) = (n.Pedals, n.ForwardKey, n.BackKey, n.RoverTop);
-		Ignition = n.Ignition;
+		(Ignition, StayOn) = (n.Ignition, n.StayOn);
 		Switches.Clear();
 	}
 

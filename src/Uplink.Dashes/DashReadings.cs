@@ -78,6 +78,12 @@ public sealed record DashReadings
 
 	public bool Traveling => Quantum == 4;
 
+	/// <summary>
+	/// The vehicle as you left it, standing still: the game stops sending it when you leave the controls, so this is what the
+	/// dash goes on showing. Null when it was off.
+	/// </summary>
+	public DashReadings? Parked() => !Seated || !Power ? null : this with { Speed = 0, Climb = 0, G = 1, BoostOutput = 0, BoostOn = false, Quantum = 1, Spool = 0, QuantumLeft = null, QuantumEta = null, Landed = true, Estimated = false, Signals = null, Pitch = null, Bank = null };
+
 	private static readonly string[] Lamps = { "pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl" };
 
 	private static readonly string[] Switches = { "powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators", "sensors", "shield_generators", "shield_emitters" };

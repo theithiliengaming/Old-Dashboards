@@ -261,6 +261,17 @@ foreach (DashDefinition d in library.All)
 	Check(SeatName.Plain("TMBL_Nova_SCItem_Seat_CoDriver_12") == "Nova" && SeatName.Vehicle("") == "", "a vehicle's name from its seat");
 }
 
+// ---- getting out ----
+{
+	var e = new DashEngine(library.Find("nineties-diesel-pickup"), new DashSettings());
+	var run = new DashReadings { Seated = true, Ship = "ursa", Ground = true, Bare = true, Power = true, Engines = true, Speed = 20, Estimated = true };
+	for (double t = 0; t < 3; t += .05) e.Read(run, .05);
+	DashReadings? left = e.Now.Parked();
+	for (double t = 0; t < 6; t += .05) { e.Read(left!, .05); e.Step(.05); }
+	Check(e.Sim.Rpm > e.Dash.Engine.Idle * .9 && e.Sim.Rpm < e.Dash.Engine.Idle * 1.2 && e.Now.Speed == 0 && e.Selector == 0 && e.Note == "", "left running: it idles in Park after you get out");
+	Check((run with { Power = false }).Parked() == null && DashReadings.None.Parked() == null, "left off: it stays off");
+}
+
 // ---- what arrives from the game ----
 {
 	double clock = 100; int again = 0; ulong number = 1;
