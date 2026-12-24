@@ -156,6 +156,16 @@ Check(DashSettings.Load(file).Volume == .8, "a broken file gives the defaults");
 
 Check(library.Find(null).Id == DashLibrary.First && library.Find("gone").Id == DashLibrary.First, "a new player starts on the pickup");
 
+// ---- hotkeys ----
+{
+	Check(DashKeys.Actions.All(a => DashKeys.Parse(a.Usual, out _) is { Key: not 0 } k && k.Text == a.Usual) && DashKeys.Actions.Select(a => a.Usual).Distinct().Count() == DashKeys.Actions.Count, "every hotkey is a good one, and no two are the same");
+	Check(DashKeys.Parse(" shift + CTRL+f8 ", out _) is { Modifiers: 6, Key: 0x77, Text: "Ctrl+Shift+F8" }, "written the standard way");
+	Check(DashKeys.Parse("", out _) is { Key: 0 } && DashKeys.Parse("F13", out _) != null, "empty means none, and F13 can stand alone");
+	Check(new[] { "F8", "Shift+W", "Ctrl+", "Ctrl+F8+F9", "Ctrl+Banana" }.All(t => DashKeys.Parse(t, out string? why) == null && why != null), "the game's own keys and nonsense are turned down");
+	var k = new DashSettings(); k.Hotkeys["select"] = ""; k.Hotkeys["dim"] = "Ctrl+Alt+D";
+	Check(DashKeys.For(k, DashKeys.Actions.First(a => a.Id == "select")) == "" && DashKeys.For(k, DashKeys.Actions.First(a => a.Id == "dim")) == "Ctrl+Alt+D" && DashKeys.For(k, DashKeys.Actions.First(a => a.Id == "trip")) == "Ctrl+Alt+F7", "the player's own come first");
+}
+
 // ---- sound ----
 foreach (DashDefinition d in library.All)
 {

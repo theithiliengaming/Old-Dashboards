@@ -52,6 +52,37 @@ public sealed class DashSession : IDisposable
 		Settings = DashSettings.Load(settingsFile);
 		Engine = new DashEngine(Library.Find(Settings.Dash), Settings);
 		_tick.Tick += (_, _) => Tick();
+		_keys = new DashKeys(id => Dispatcher.UIThread.Post(() => Do(id)));
+	}
+
+	private readonly DashKeys _keys;
+	private bool _pickingKey;
+
+	/// <summary>Put away with the hotkey: nothing drawn, nothing heard, still counting distance.</summary>
+	public bool Hidden { get; private set; }
+
+	/// <summary>Hotkeys that couldn't be used, by action.</summary>
+	public IReadOnlyDictionary<string, string> KeyProblems => _keys.Problems;
+
+	/// <summary>Lets go of the hotkeys while the player presses a new one in the settings.</summary>
+	public void PickingKey(bool on) { _pickingKey = on; if (on) _keys.Stop(); else Keys(); }
+
+	private void Keys() { if (_tick.IsEnabled && !_pickingKey) _keys.Use(Settings); else if (!_tick.IsEnabled) _keys.Stop(); }
+
+	/// <summary>Does what a hotkey asks (<see cref="DashKeys.Actions"/>).</summary>
+	public void Do(string action)
+	{
+		switch (action)
+		{
+			case "sound": ToggleSound(); break;
+			case "hide": Hidden = !Hidden; Apply(); break;
+			case "next":
+				int at = 0;
+				for (int i = 0; i < Library.All.Count; i++) if (Library.All[i].Id == Engine.Dash.Id) at = i;
+				Use(Library.All[(at + 1) % Library.All.Count].Id);
+				break;
+			default: Press(action); break;
+		}
 	}
 
 	public string? Folder => _folder;
@@ -66,6 +97,7 @@ public sealed class DashSession : IDisposable
 		_tick.Interval = TimeSpan.FromMilliseconds(Settings.Fps == 30 ? 33 : 16);
 		if (want && !_tick.IsEnabled) { _last = _lastFrame = Stopwatch.GetTimestamp(); _tick.Start(); }
 		else if (!want && _tick.IsEnabled) { _tick.Stop(); _out.Stop(); Save(); }
+		Keys();
 	}
 
 	private void Tick()
@@ -108,7 +140,7 @@ public sealed class DashSession : IDisposable
 			if (done.IsCompletedSuccessfully) { _sound = done.Result; if (_out.Playing) _out.Start(_sound); }
 		}
 		if (_sound == null) return;
-		_sound.Set(Engine.Sim.Rpm, Engine.Sim.Load, Settings.Sound ? Settings.Volume : 0, Settings.Turbo, Settings.Outside);
+		_sound.Set(Engine.Sim.Rpm, Engine.Sim.Load, Settings.Sound && !Hidden ? Settings.Volume : 0, Settings.Turbo, Settings.Outside);
 		if (Settings.Sound && !_out.Playing && _out.Problem == null) _out.Start(_sound);
 		else if (!Settings.Sound && _sound.Silent) _out.Stop();
 	}
@@ -146,12 +178,13 @@ public sealed class DashSession : IDisposable
 	{
 		Engine.Touch();
 		_tick.Interval = TimeSpan.FromMilliseconds(Settings.Fps == 30 ? 33 : 16);
-		foreach (DashView v in _views) v.InvalidateVisual();
+		foreach (DashView v in _views) { v.IsVisible = !Hidden; v.InvalidateVisual(); }
+		Keys();
 		Save();
 		Changed?.Invoke();
 	}
 
 	private void Save() => Settings.Save(_file);
 
-	public void Dispose() { _tick.Stop(); _out.Dispose(); Save(); }
+	public void Dispose() { _tick.Stop(); _keys.Dispose(); _out.Dispose(); Save(); }
 }

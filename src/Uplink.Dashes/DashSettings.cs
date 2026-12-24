@@ -40,6 +40,10 @@ public sealed class DashSettings
 	public double Turbo { get; set; } = .6;
 	/// <summary>Heard beside the vehicle rather than in the cab.</summary>
 	public bool Outside { get; set; }
+	/// <summary>Hotkeys that work while the game is in front.</summary>
+	public bool HotkeysOn { get; set; } = true;
+	/// <summary>The player's own hotkeys by action (<see cref="DashKeys.Actions"/>); empty text means none, missing means the usual one.</summary>
+	public Dictionary<string, string> Hotkeys { get; set; } = new();
 	public int Fps { get; set; } = 60;
 	/// <summary>Overall size in the standalone window, .3 to 1 of what fits. In Uplink the panel's own scale does this.</summary>
 	public double Size { get; set; } = 1;
@@ -76,6 +80,8 @@ public sealed class DashSettings
 		Setups.Clear();
 		(Light, Dim, Cabin, Follow, ShipNames, Units, Scale, Quantum, Display) = (n.Light, n.Dim, n.Cabin, n.Follow, n.ShipNames, n.Units, n.Scale, n.Quantum, n.Display);
 		(Sound, Volume, Turbo, Outside, Fps, Size, Edge) = (n.Sound, n.Volume, n.Turbo, n.Outside, n.Fps, n.Size, n.Edge);
+		HotkeysOn = true;
+		Hotkeys.Clear();
 	}
 
 	private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -107,6 +113,7 @@ public sealed class DashSettings
 		double In(double v, double lo, double hi, double or) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : or;
 		Setups ??= new();
 		TopSpeeds ??= new();
+		Hotkeys ??= new();
 		foreach (DashSetup s in Setups.Values) { s.Gauges ??= Array.Empty<string>(); s.Lamps ??= new(); }
 		Dim = In(Dim, .15, 1, .9);
 		Cabin = In(Cabin, 0, 1, .5);

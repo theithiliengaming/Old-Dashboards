@@ -339,7 +339,7 @@ let idle;const wake=()=>{document.body.classList.remove('idle');clearTimeout(idl
 addEventListener('pointermove',e=>{wake();if(e.pointerType==='mouse'){mx=e.clientX/innerWidth*2-1;my=1-e.clientY/innerHeight*2}if(e.target===R.domElement)R.domElement.style.cursor=hitAct(e)?'pointer':''});
 addEventListener('pointerdown',wake);document.documentElement.addEventListener('pointerleave',()=>{mx=my=0});
 R.domElement.addEventListener('click',e=>act[hitAct(e)]?.());
-addEventListener('keydown',e=>{wake();if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('select,input,textarea'))return;const k=e.key.toLowerCase();({l:toggleLight,e:toggleSound,r:testSound,m:act.sel,t:act.trip,s:()=>panel(),f:full,escape:()=>panel(false)})[k]?.()});
+addEventListener('keydown',e=>{wake();if(e.ctrlKey&&e.altKey){const f={F7:act.trip,F8:act.sel,F9:toggleLight,F10:act.dim,F11:toggleSound}[e.key];if(f){e.preventDefault();f()}return}if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('select,input,textarea'))return;const k=e.key.toLowerCase();({l:toggleLight,e:toggleSound,r:testSound,m:act.sel,t:act.trip,s:()=>panel(),f:full,escape:()=>panel(false)})[k]?.()});
 addEventListener('pagehide',save);
 
 // ================= live link (only when served by bridge.js on this PC) =================

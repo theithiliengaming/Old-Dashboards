@@ -22,6 +22,22 @@ Windows may warn that the publisher is unknown, because the app isn't signed yet
 
 In Uplink, use its Telemetry tab to connect, then switch **Dashes** on under Plugins. It's off until you do.
 
+## Hotkeys
+
+These work while you're in the game, and only change the dash. They never touch the game or its controls. Change them, or switch them off, in the dash's settings under Hotkeys.
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+Alt+F8 | SELECT: steps the display through odometer, trip, speed, height, heading, quantum time, countermeasures and quantum distance |
+| Ctrl+Alt+F7 | RESET: zeroes the trip |
+| Ctrl+Alt+F9 | LIGHTS |
+| Ctrl+Alt+F10 | DIMMER |
+| Ctrl+Alt+F11 | Engine sound on or off |
+| Ctrl+Alt+F6 | Next dash |
+| Ctrl+Alt+F5 | Show or hide the dash |
+
+In the browser version, F7 to F11 with Ctrl+Alt work only while the dash's own window has focus.
+
 ## What's here
 
 | Folder | What it holds |

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -119,6 +121,11 @@ public sealed class DashSettingsView : UserControl
 		Pick("Frame Rate Cap", new[] { ("30", "30"), ("60", "60") }, () => c.Fps.ToString(), v => c.Fps = int.Parse(v));
 		Buttons(("Restore Defaults", () => { c.Restore(); _s.Apply(); }));
 
+		Head("Hotkeys");
+		Switch("Hotkeys On (they work while you're in the game)", () => c.HotkeysOn, v => c.HotkeysOn = v);
+		foreach (DashAction a in DashKeys.Actions) HotkeyRow(a);
+		Note("Click a box and press the keys you want. Backspace leaves it empty. They only work the dash, never the game.");
+
 		Head("Sample Drive");
 		Switch("Show Sample Data Instead of the Game", () => _s.Demo, v => _s.Demo = v);
 		Buttons(DashDemo.Parts.Select((p, i) => (p.Name, (Action)(() => _s.Jump(i)))).ToArray());
@@ -171,6 +178,53 @@ public sealed class DashSettingsView : UserControl
 		bar.ValueChanged += (_, a) => { if (!_filling && Math.Abs(a.NewValue - get()) > .001) { set(a.NewValue); _s.Apply(); } };
 		_fill.Add(() => { if (Math.Abs(bar.Value - get()) > .001) bar.Value = get(); });
 		Row(name, bar);
+	}
+
+	private void HotkeyRow(DashAction a)
+	{
+		DashSettings c = _s.Settings;
+		var box = new TextBox { IsReadOnly = true, Watermark = "None", MinWidth = 60 };
+		var say = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, IsVisible = false, Foreground = new SolidColorBrush(Color.FromRgb(255, 214, 102)) };
+		void Show()
+		{
+			box.Text = DashKeys.For(c, a);
+			string? why = c.HotkeysOn ? _s.KeyProblems.GetValueOrDefault(a.Id) : null;
+			say.Text = why == null ? "" : "Not working: " + why + ".";
+			say.IsVisible = why != null;
+		}
+		box.GotFocus += (_, _) => { _s.PickingKey(true); box.Text = "Press the keys"; };
+		box.LostFocus += (_, _) => { _s.PickingKey(false); Show(); };
+		box.AddHandler(KeyDownEvent, (_, k) =>
+		{
+			if (k.Key == Key.Tab) return;
+			k.Handled = true;
+			string? text = k.Key is Key.Back && k.KeyModifiers == KeyModifiers.None ? "" : KeyText(k);
+			if (text == null) return;                                                       // only Ctrl, Alt or Shift so far
+			if (DashKeys.Parse(text, out string? problem) is not { } good) { say.Text = "Can't use that: " + problem + "."; say.IsVisible = true; return; }
+			c.Hotkeys[a.Id] = good.Text;
+			_s.PickingKey(false);
+			_s.Apply();
+			_s.PickingKey(true);
+			Show();
+		}, RoutingStrategies.Tunnel);
+		_fill.Add(() => { if (!box.IsFocused) Show(); });
+		Row(a.Name, new StackPanel { Spacing = 2, Children = { box, say } });
+	}
+
+	private static string? KeyText(KeyEventArgs k)
+	{
+		string? name = k.Key switch
+		{
+			>= Key.F1 and <= Key.F24 => "F" + (k.Key - Key.F1 + 1),
+			>= Key.A and <= Key.Z => ((char)('A' + (k.Key - Key.A))).ToString(),
+			>= Key.D0 and <= Key.D9 => (k.Key - Key.D0).ToString(),
+			>= Key.NumPad0 and <= Key.NumPad9 => "Num" + (k.Key - Key.NumPad0),
+			Key.PageUp => "PageUp", Key.PageDown => "PageDown", Key.Home => "Home", Key.End => "End", Key.Insert => "Insert", Key.Delete => "Delete",
+			Key.Left => "Left", Key.Right => "Right", Key.Up => "Up", Key.Down => "Down",
+			Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin or Key.System => null,
+			_ => "?"
+		};
+		return name == null ? null : (k.KeyModifiers.HasFlag(KeyModifiers.Control) ? "Ctrl+" : "") + (k.KeyModifiers.HasFlag(KeyModifiers.Alt) ? "Alt+" : "") + (k.KeyModifiers.HasFlag(KeyModifiers.Shift) ? "Shift+" : "") + name;
 	}
 
 	private void Buttons(params (string Name, Action Do)[] buttons)

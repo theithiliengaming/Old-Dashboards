@@ -80,7 +80,7 @@ public sealed class DashWindow : Window
 	private void Fit()
 	{
 		DashSettings c = _s.Settings;
-		Background = c.ClusterOnly ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(18, 19, 20));
+		Background = c.ClusterOnly || _s.Hidden ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(18, 19, 20));
 		if (Topmost != c.OnTop) Topmost = c.OnTop;
 		double w = Math.Max(1, ClientSize.Width), h = Math.Max(1, ClientSize.Height), fit = Math.Min(w, h * _view.Shape) * c.Size;
 		_view.Width = fit;
