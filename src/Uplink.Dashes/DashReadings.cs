@@ -69,6 +69,8 @@ public sealed record DashReadings
 
 	private static readonly string[] Lamps = { "pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl" };
 
+	private static readonly string[] Switches = { "powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators", "sensors", "shield_generators", "shield_emitters" };
+
 	/// <summary>Reads a frame. <paramref name="number"/> gives a field by path, or null when the frame doesn't carry it.</summary>
 	public static DashReadings From(Func<string, double?> number, string? className)
 	{
@@ -88,10 +90,16 @@ public sealed record DashReadings
 		foreach (string l in Lamps) if (N(V + "annunciators." + l) is double w) warn[l] = (int)w;
 		int cm = 0;
 		for (int i = 0; i < 8 && N("weapons.countermeasures[" + i + "].amount") is double n; i++) cm += (int)n;
+		// Not every vehicle reports its power switches, or all of them. The dash goes dark only when the game says everything is
+		// off and nothing else shows it running.
+		bool moving = Math.Abs(Z(I + "speed")) > 1, any = false, told = false;
+		foreach (string p in Switches) if (N(V + "power." + p) is double on) { told = true; any |= on != 0; }
+		bool power = seated && (!told || any || moving || Z(V + "annunciators.pwr") == 1);
+		bool engines = power && (N(V + "power.engines") is not double e || e != 0 || moving || (!B(V + "power.powerplants") && Z(V + "annunciators.thr") == 1));
 		return new DashReadings
 		{
 			Seated = seated, Ship = className ?? "", Ground = type is 2 or 3 or 4,
-			Power = B(V + "power.powerplants"), Engines = B(V + "power.engines"),
+			Power = power, Engines = engines,
 			Speed = Math.Abs(Z(I + "speed")), Hydrogen = F(I + "hydrogen_fuel"), QuantumFuel = F(I + "quantum_fuel"), G = Math.Abs(Z(I + "g_meter.current")),
 			BoostOutput = F(I + "boost.output"), Boost = F(I + "boost.reserves"), BoostOn = B(I + "boost.engaged"),
 			Height = N(I + "radar_altitude"), Climb = Z(I + "vertical_speed_indicator"), Air = Z(I + "atmospheric_density"), Heading = Z(I + "heading"),

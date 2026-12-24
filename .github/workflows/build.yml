@@ -115,3 +115,29 @@ jobs:
         with:
           name: Uplink-with-Dashes
           path: release/Uplink-with-Dashes
+
+  # Its own machine, thrown away afterwards: the sound card is someone else's driver and must never touch the downloads.
+  sound:
+    needs: windows-app
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: LABSN/sound-ci-helpers
+          ref: 19599c3a177e6420c061a473b5aa63d1bc73c925
+          path: soundcard
+      - uses: actions/download-artifact@v4
+        with:
+          name: Interstellar-Dashes
+          path: app
+      - name: Give the machine a pretend sound card
+        shell: pwsh
+        run: ./soundcard/windows/setup_sound.ps1
+      - name: Windows plays the engine
+        shell: pwsh
+        run: |
+          Start-Process app/Interstellar-Dashes.exe -ArgumentList '--sound-check', "$env:RUNNER_TEMP\sound.txt" -Wait
+          $said = Get-Content -Raw "$env:RUNNER_TEMP\sound.txt"
+          Write-Host "SOUND: $said"
+          if ($said -notlike 'played*') { exit 1 }

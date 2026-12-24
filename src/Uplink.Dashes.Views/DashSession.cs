@@ -27,6 +27,8 @@ public sealed class DashSession : IDisposable
 	private readonly SoundOut _out = new();
 	private readonly DashDemo _demo = new();
 	private EngineSound? _sound;
+	private string? _soundProblem;
+	private long _soundTried;
 	private Task<EngineSound>? _making;
 	private string _soundOf = "";
 	private long _last, _lastFrame, _lastSave;
@@ -137,11 +139,13 @@ public sealed class DashSession : IDisposable
 		if (_making is { IsCompleted: true } done)
 		{
 			_making = null;
-			if (done.IsCompletedSuccessfully) { _sound = done.Result; if (_out.Playing) _out.Start(_sound); }
+			if (done.IsCompletedSuccessfully) { _sound = done.Result; _soundProblem = null; if (_out.Playing) _out.Start(_sound); }
+			else _soundProblem = "The engine sound could not be made: " + (done.Exception?.InnerException?.Message ?? "unknown") + ".";
 		}
 		if (_sound == null) return;
 		_sound.Set(Engine.Sim.Rpm, Engine.Sim.Load, Settings.Sound && !Hidden ? Settings.Volume : 0, Settings.Turbo, Settings.Outside);
-		if (Settings.Sound && !_out.Playing && _out.Problem == null) _out.Start(_sound);
+		// Windows can refuse for a moment (a headset waking up, another app holding the output): keep trying.
+		if (Settings.Sound && !_out.Playing && (_out.Problem == null || Stopwatch.GetElapsedTime(_soundTried).TotalSeconds > 3)) { _soundTried = Stopwatch.GetTimestamp(); _out.Start(_sound); }
 		else if (!Settings.Sound && _sound.Silent) _out.Stop();
 	}
 
@@ -159,7 +163,7 @@ public sealed class DashSession : IDisposable
 
 	public double SoundLevel => _out.Level;
 	/// <summary>What the sound is doing, in words, so silence is never a mystery.</summary>
-	public string SoundStatus => _out.Problem ?? (!Settings.Sound ? "Sound is off." : Settings.Volume < .02 ? "The volume is at zero." : _out.Level > .01 ? "Playing. If you hear nothing, check the app's volume in the Windows mixer and which speakers are chosen." : "Ready. The engine isn't running.");
+	public string SoundStatus => _soundProblem ?? _out.Problem ?? (!Settings.Sound ? "Sound is off." : Settings.Volume < .02 ? "The volume is at zero." : _out.Level > .01 ? "Playing. If you hear nothing, check the app's volume in the Windows mixer and which speakers are chosen." : "Ready, but the engine isn't running. " + Status);
 
 	public void ToggleSound() { Settings.Sound = !Settings.Sound; if (!Settings.Sound) _out.Stop(); Apply(); }
 	public void SoundTest() { _out.Stop(); Engine.SoundTest(); Apply(); }

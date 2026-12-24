@@ -88,6 +88,7 @@ public sealed class DashWindow : Window
 		_view.VerticalAlignment = c.Edge switch { "top" => VerticalAlignment.Top, "bottom" => VerticalAlignment.Bottom, _ => VerticalAlignment.Center };
 		void Lit(Button b, bool on) => b.FontWeight = on ? FontWeight.Bold : FontWeight.Normal;
 		Lit(_sound, c.Sound);
+		_sound.Content = c.Sound ? "Sound: On" : "Sound: Off";
 		Lit(_top, c.OnTop);
 		Lit(_clear, c.ClusterOnly);
 	}

@@ -17,12 +17,15 @@ public sealed class SoundOut : IDisposable
 	private volatile bool _stop;
 	private volatile EngineSound? _sound;
 	private float _level;
+	private int _blocks;
 
 	/// <summary>Why there's no sound, or null.</summary>
 	public string? Problem { get; private set; }
 	public bool Playing => _thread != null && Problem == null;
 	/// <summary>Loudest sample just played, 0 to 1: for a level meter, so silence is never a mystery.</summary>
 	public double Level => Volatile.Read(ref _level);
+	/// <summary>Stretches handed to Windows so far. It only asks for more once it has played some.</summary>
+	public int Blocks => Volatile.Read(ref _blocks);
 
 	/// <summary>Starts playing, or swaps to another engine while playing.</summary>
 	public void Start(EngineSound sound)
@@ -100,6 +103,7 @@ public sealed class SoundOut : IDisposable
 			Volatile.Write(ref _level, top);
 			Marshal.Copy(pcm, 0, data[i], Frames * 2);
 			int r = waveOutWrite(dev, heads[i], size);
+			if (r == 0) Interlocked.Increment(ref _blocks);
 			// A headset unplugged mid-drive lands here: stop, and the next Start opens the new default.
 			if (r != 0) Problem = "The sound output went away (code " + r + ")";
 		}

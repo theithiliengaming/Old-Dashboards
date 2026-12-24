@@ -17,8 +17,21 @@ internal static class Program
 	public static void Main(string[] args)
 	{
 		AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject as Exception);
+		if (args.Length == 2 && args[0] == "--sound-check") { SoundCheck(args[1]); return; }
 		try { BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
 		catch (Exception ex) { Log(ex); throw; }
+	}
+
+	/// <summary>Plays the first dash's engine for a few seconds and writes how it went: for the build's own test.</summary>
+	private static void SoundCheck(string file)
+	{
+		using var o = new SoundOut();
+		var s = new EngineSound(DashLibrary.Load(null).Find(null).Engine);
+		s.Set(1500, .5, .8, .6, false);
+		o.Start(s);
+		double top = 0;
+		for (int i = 0; i < 40; i++) { System.Threading.Thread.Sleep(100); top = Math.Max(top, o.Level); }
+		File.WriteAllText(file, o.Problem ?? $"played, level {top:0.00}, blocks {o.Blocks}");
 	}
 
 	public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<DashApp>().UsePlatformDetect().WithInterFont();
@@ -117,6 +130,7 @@ public sealed class DashApp : Application
 				// With nothing to connect to yet, open on the sample drive so there's something to see.
 				Demo = !connection.HasPassphrase
 			};
+			if (!session.Settings.SoundOffered) { session.Settings.SoundOffered = session.Settings.Sound = true; session.Apply(); }
 			desktop.MainWindow = new DashWindow(session, connection);
 			desktop.Exit += (_, _) => { session.Dispose(); connection.Dispose(); };
 		}

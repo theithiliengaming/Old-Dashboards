@@ -36,6 +36,8 @@ public sealed class DashSettings
 	public string Quantum { get; set; } = "peg";
 	public int Display { get; set; }
 	public bool Sound { get; set; }
+	/// <summary>The standalone app has switched the sound on once; after that it's the player's choice.</summary>
+	public bool SoundOffered { get; set; }
 	public double Volume { get; set; } = .8;
 	public double Turbo { get; set; } = .6;
 	/// <summary>Heard beside the vehicle rather than in the cab.</summary>

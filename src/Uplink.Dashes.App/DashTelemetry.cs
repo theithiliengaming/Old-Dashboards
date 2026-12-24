@@ -17,8 +17,9 @@ public sealed class DashTelemetry
 	private readonly Func<string> _words;
 	private readonly Func<TelemetrySnapshot?> _latest;
 	private readonly Func<IReadOnlyList<TelemetryField>> _fields;
-	private ulong _seen;
+	private TelemetrySnapshot? _seen;
 	private long _sampled;
+	private string _said = "";
 
 	public DashTelemetry(Func<TelemetryStatus> status, Func<string> words, Func<TelemetrySnapshot?> latest, Func<IReadOnlyList<TelemetryField>> fields) =>
 		(_status, _words, _latest, _fields) = (status, words, latest, fields);
@@ -34,6 +35,18 @@ public sealed class DashTelemetry
 			_ => "NO SIGNAL"
 		};
 		if (message != null || _latest() is not { } now) return new DashFeed(null, message ?? "NO SIGNAL", _words());
+		// The game sends a vehicle only while you're at its controls. Say so, rather than sit there dark.
+		if (now.Vehicle == null)
+		{
+			(string shown, string words) = now.GameState switch
+			{
+				TelemetryGameState.Menus => ("IN MENUS", "Connected. The game is in its menus."),
+				TelemetryGameState.Loading => ("LOADING", "Connected. The game is loading."),
+				_ when now.Locomotion == TelemetryLocomotion.Seated => ("NOT DRIVING", "Connected, but the game sends vehicle readings only to the pilot or driver, and this seat isn't one."),
+				_ => ("NO VEHICLE", "Connected. Sit in the pilot's or driver's seat: the game sends vehicle readings only from there.")
+			};
+			return new DashFeed(null, shown, words);
+		}
 		if (s == TelemetryStatus.Sample)
 		{
 			// The sample is one frame that never changes: give it again now and then so the needles settle on it.
@@ -41,9 +54,11 @@ public sealed class DashTelemetry
 			if ((t - _sampled) / (double)Stopwatch.Frequency < .1) return new DashFeed(null, null, _words());
 			_sampled = t;
 		}
-		else if (now.Sequence == _seen) return new DashFeed(null, null, _words());
-		_seen = now.Sequence;
-		return new DashFeed(Read(_fields()), null, _words());
+		else if (ReferenceEquals(now, _seen)) return new DashFeed(null, null, _said);
+		_seen = now;
+		DashReadings r = Read(_fields());
+		_said = _words() + $". {(now.Vehicle.Name.Length > 0 ? now.Vehicle.Name : "Vehicle")}: {r.Speed:0} m/s, power {(r.Power ? "on" : "off")}, engines {(r.Engines ? "on" : "off")}.";
+		return new DashFeed(r, null, _said);
 	}
 
 	public static DashReadings Read(IReadOnlyList<TelemetryField> fields)

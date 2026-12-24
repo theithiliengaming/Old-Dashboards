@@ -70,6 +70,17 @@ Check(r is { Seated: true, Power: true, Speed: 200, Ship: "TEST_SHIP", Height: n
 Check(DashSources.Lamp("left").Value(r) == 2 && DashSources.Lamp("right").Value(r) == 0, "the left turn signal is the third shield face");
 Check(DashSources.Lamp("misl").Value(r) == 2, "a flashing annunciator flashes");
 Check(!DashReadings.From(_ => null, null).Seated, "nothing sent means nobody's driving");
+{
+	DashReadings Of(params (string Path, double Value)[] sent) => DashReadings.From(p => { foreach (var (k, v) in sent) if (p == "vehicle.state." + k) return v; return null; }, "TEST_SHIP");
+	Check(Of(("type", 1)) is { Power: true, Engines: true }, "a vehicle that doesn't report its power is taken as on");
+	Check(Of(("type", 1), ("power.powerplants", 0), ("power.engines", 0), ("power.sensors", 0)) is { Power: false, Engines: false }, "everything switched off is off");
+	Check(Of(("type", 1), ("power.powerplants", 0), ("power.engines", 1)) is { Power: true, Engines: true }, "engines on means there's power");
+	Check(Of(("type", 2), ("power.powerplants", 0), ("power.engines", 0), ("flight.instruments.speed", 12)) is { Power: true, Engines: true }, "so does moving");
+	Check(Of(("type", 1), ("power.powerplants", 1), ("power.engines", 0)) is { Power: true, Engines: false }, "engines off with the power on stays that way");
+	var idle = new EngineSim();
+	for (int i = 0; i < 60; i++) idle.Step(Of(("type", 1)), DashLibrary.Load(null).Find(null).Engine, .05);
+	Check(idle.Rpm > 600, "and the engine idles, so there's something to hear");
+}
 
 // ---- top speeds ----
 DashEngine New() => new(truck, new DashSettings());

@@ -1,4 +1,6 @@
 // Telemetry -> gauges. Edit this file to add gauge or lamp sources.
+// not every vehicle reports its power switches: dark only when the game says everything is off and it isn't moving
+const powered=v=>!!v&&(!v.power||Object.values(v.power).some(Boolean)||Math.abs(v.flight?.instruments?.speed||0)>1||v.annunciators?.pwr===1);
 // A frame is the game's TelemetryStreamResponse as JSON (snake_case). Fields at 0/false are left out by the game.
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v;
 const known=v=>typeof v==='number'&&v<3e38;            // the game sends FLT_MAX for "no reading"
@@ -10,7 +12,7 @@ function readFrame(f){
   const v=f?.vehicle?.state, fl=v?.flight||{}, i=fl.instruments||{}, a=f?.actor||{}, vit=a.vitals||{}, d=f?.game?.debug||{}, st=fl.settings||{};
   const g=o=>o?clamp(num(o.current)/(num(o.max)||1)):0;
   Object.assign(S,{
-    seated:!!v, ship:v?.class_name||'', ground:v?.type===2||v?.type===3||v?.type===4, power:!!v?.power?.powerplants, engines:!!v?.power?.engines,
+    seated:!!v, ship:v?.class_name||'', ground:v?.type===2||v?.type===3||v?.type===4, power:powered(v), engines:powered(v)&&(!v.power||!!v.power.engines||Math.abs(v.flight?.instruments?.speed||0)>1),
     speed:Math.abs(num(i.speed)), h2:clamp(num(i.hydrogen_fuel)), qf:clamp(num(i.quantum_fuel)), g:Math.abs(num(i.g_meter?.current)),
     boostOut:clamp(num(i.boost?.output)), boost:clamp(num(i.boost?.reserves)), boostOn:!!i.boost?.engaged,
     ralt:known(i.radar_altitude)?i.radar_altitude:null, air:num(i.atmospheric_density), climb:num(i.vertical_speed_indicator), hdg:num(i.heading),
