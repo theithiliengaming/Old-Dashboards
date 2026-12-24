@@ -129,6 +129,8 @@ public sealed class DashEngine
 	public DashSetup Setup { get; private set; }
 	public DashReadings Now { get; private set; } = DashReadings.None;
 	public EngineSim Sim { get; } = new();
+	/// <summary>Whether the vehicle is running, and how that's known.</summary>
+	public Ignition Ignition { get; } = new();
 	/// <summary>Shown on the display in place of everything else (NO SIGNAL), or null.</summary>
 	public string? Message { get; set; }
 
@@ -223,7 +225,7 @@ public sealed class DashEngine
 	public void Read(DashReadings r, double dt)
 	{
 		bool had = Now.Power;
-		Now = r;
+		Now = r = Ignition.Settle(r, Settings, Math.Clamp(dt, 0, .5));
 		if (r.Power && !had) _bulbCheck = 2.2;                                      // every lamp lights when the key turns
 		dt = Math.Clamp(dt, 0, .5);
 		Sim.Step(r, Dash.Engine, dt);

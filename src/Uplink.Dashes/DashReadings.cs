@@ -17,6 +17,8 @@ public sealed record DashReadings
 	public bool Ground { get; init; }
 	public bool Power { get; init; }
 	public bool Engines { get; init; }
+	/// <summary>What the game said about power, for <see cref="Ignition"/> to judge. Null for the sample drive.</summary>
+	public PowerSignals? Signals { get; init; }
 	/// <summary>Metres per second.</summary>
 	public double Speed { get; init; }
 	public double Hydrogen { get; init; }
@@ -105,6 +107,7 @@ public sealed record DashReadings
 		{
 			Seated = seated, Ship = className ?? "", Ground = type is 2 or 3 or 4,
 			Power = power, Engines = engines,
+			Signals = new PowerSignals(N(V + "power.powerplants") is double plant ? plant != 0 : null, N(V + "power.engines") is double main ? main != 0 : null, told ? any : null, (int)Z(V + "annunciators.pwr")),
 			Speed = Math.Abs(Z(I + "speed")), Hydrogen = F(I + "hydrogen_fuel"), QuantumFuel = F(I + "quantum_fuel"), G = Math.Abs(Z(I + "g_meter.current")),
 			BoostOutput = F(I + "boost.output"), Boost = F(I + "boost.reserves"), BoostOn = B(I + "boost.engaged"),
 			Height = N(I + "radar_altitude"), Climb = Z(I + "vertical_speed_indicator"), NearPlanet = N(I + "altitude") != null, Air = Z(I + "atmospheric_density"), Heading = Z(I + "heading"),

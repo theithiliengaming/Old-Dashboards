@@ -89,6 +89,8 @@ public sealed class DashSettingsView : UserControl
 		Pick("Speedometer Numbers", new[] { ("fit", "Fit each vehicle's top speed"), ("step", $"Always 0 to {e.Dash.Speed.Steps * 10}, with x10 and x20") }, () => c.Scale, v => c.Scale = v);
 		Note("The game doesn't send a top speed, so the dash learns it for each vehicle as you drive.");
 		Buttons(("Forget Learned Top Speeds", () => { e.ForgetTopSpeeds(); _s.Apply(); }));
+		Pick("Engine Runs", new[] { ("auto", "When the vehicle is on"), ("seat", "Whenever you're at the controls") }, () => c.Ignition, v => c.Ignition = v);
+		TextBlock ignition = Note("");
 		Pick("In Quantum Travel", new[] { ("peg", "Needles pinned and fluttering"), ("light", "Numbers change to light speed") }, () => c.Quantum, v => c.Quantum = v);
 		Pick("Display (Select cycles this)", DashEngine.Displays.Select((n, i) => (i.ToString(), n)), () => c.Display.ToString(), v => c.Display = int.Parse(v));
 
@@ -135,7 +137,7 @@ public sealed class DashSettingsView : UserControl
 		Buttons(DashDemo.Parts.Select((p, i) => (p.Name, (Action)(() => _s.Jump(i)))).ToArray());
 		TextBlock status = Note("");
 		Note("While the game is sending a vehicle, the sample is a 20-second preview, then the dash goes back to the game. Telemetry is read and shown on this PC only and is never uploaded. RPM is always simulated: the game doesn't send it.");
-		_live = () => { level.Value = _s.SoundLevel; say.Text = _s.SoundStatus; from.Text = _s.Recorded ? "Playing your own recordings." : "Playing the built-in engine, made without any recordings."; status.Text = _s.Status; test.Content = _s.Engine.Testing ? "Stop the Test" : "Test the Sound"; };
+		_live = () => { level.Value = _s.SoundLevel; say.Text = _s.SoundStatus; from.Text = _s.Recorded ? "Playing your own recordings." : "Playing the built-in engine, made without any recordings."; status.Text = ignition.Text = _s.Status; test.Content = _s.Engine.Testing ? "Stop the Test" : "Test the Sound"; };
 	}
 
 	// ---- rows ----

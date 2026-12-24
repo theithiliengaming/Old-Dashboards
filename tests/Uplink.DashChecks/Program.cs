@@ -186,6 +186,51 @@ foreach (DashDefinition d in library.All)
 	Check(j.SmallNeedles[0].At < .9, d.Id + ": with light speed numbers the gauges stay true");
 }
 
+// ---- is it running? ----
+{
+	const string V = "vehicle.state.";
+	// A frame as the game sends it: the vehicle type, speed, its switches (null: none sent) and the power light.
+	DashReadings Frame(string ship, int type, double speed, bool? plant, bool? engines, bool? sensors, int light) => DashReadings.From(p => p switch
+	{
+		V + "type" => type, V + "flight.instruments.speed" => speed, V + "power.powerplants" => plant is bool a ? a ? 1 : 0 : null,
+		V + "power.engines" => engines is bool b ? b ? 1 : 0 : null, V + "power.sensors" => sensors is bool c2 ? c2 ? 1 : 0 : null, V + "annunciators.pwr" => light, _ => null
+	}, ship);
+	(DashEngine E, DashSettings S) Fresh(DashSettings? s = null) { s ??= new DashSettings(); return (new DashEngine(library.Find("nineties-diesel-pickup"), s), s); }
+	void For(DashEngine e, double seconds, DashReadings r) { for (double t = 0; t < seconds; t += .05) e.Read(r, .05); }
+	double idle = library.Find("nineties-diesel-pickup").Engine.Idle;
+
+	var (a, _) = Fresh();
+	For(a, 3, Frame("ursa", 2, 0, true, false, true, 1));
+	Check(a.Now.Engines && a.Sim.Rpm > idle * .9, "the app starts while you sit in a running rover, parked: it idles, though the engines switch says off");
+	For(a, 3, Frame("ursa", 2, 0, false, false, true, 2));
+	Check(!a.Now.Power && a.Sim.Rpm < 5, "switched off, it stops, even with a system left switched on");
+	For(a, 2, Frame("ursa", 2, 0, true, false, true, 1));
+	Check(a.Now.Engines, "and on again, it starts");
+	For(a, 1, DashReadings.None);
+	Check(a.Ignition.LeftRunning == true && a.Sim.Rpm < idle, "getting out, it remembers it was left running");
+	For(a, 1, Frame("ursa", 2, 0, true, false, true, 1));
+	Check(a.Ignition.LeftRunning == null && a.Now.Engines, "getting back in, it's running again");
+	For(a, 1, Frame("ursa", 2, 0, false, false, false, 2)); For(a, 1, DashReadings.None);
+	Check(a.Ignition.LeftRunning == false, "or that it was left off");
+
+	var (b, _) = Fresh();
+	For(b, 2, Frame("mule", 2, 0, null, null, null, 0)); Check(b.Now.Engines, "a rover that reports no switches runs");
+	For(b, 2, Frame("cart", 2, 0, false, false, false, 0)); Check(b.Now.Engines, "so does one whose switches all say off with nothing to back it up");
+
+	var (c1, kept) = Fresh();
+	For(c1, 2, Frame("odd", 2, 0, false, false, false, 2)); Check(!c1.Now.Power, "everything off, power light too: off");
+	For(c1, 6, Frame("odd", 2, 12, false, false, false, 2)); Check(c1.Now.Engines, "but it drives, so it's running");
+	For(c1, 2, Frame("odd", 2, 0, false, false, false, 2)); Check(c1.Now.Engines, "and once it's known not to report, it idles when parked");
+	For(Fresh(kept).E, .1, DashReadings.None);
+	var (c3, _) = Fresh(kept); For(c3, 1, Frame("odd", 2, 0, false, false, false, 2)); Check(c3.Now.Engines, "the next time the app starts too");
+
+	var (s1, _) = Fresh();
+	For(s1, 1, Frame("ship", 1, 0, false, false, false, 2)); Check(!s1.Now.Power, "a cold ship is dark");
+	For(s1, 1, Frame("ship", 1, 0, true, false, true, 1)); Check(s1.Now.Power && !s1.Now.Engines && s1.Sim.Rpm < 5, "a ship with power but engines off doesn't idle");
+	For(s1, 1, Frame("ship", 1, 0, true, true, true, 1)); Check(s1.Now.Engines, "engines on: it runs");
+	s1.Settings.Ignition = "seat"; For(s1, 1, Frame("ship", 1, 0, false, false, false, 2)); Check(s1.Now.Engines, "or always, when set to run in the seat");
+}
+
 // ---- the sample gives way to the game ----
 {
 	var demo = new DashDemo();

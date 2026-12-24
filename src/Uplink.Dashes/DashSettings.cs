@@ -56,6 +56,10 @@ public sealed class DashSettings
 	/// <summary>Metres.</summary>
 	public double Odometer { get; set; } = 123406.7e3;
 	public double Trip { get; set; }
+	/// <summary>auto (worked out from what the game sends) or seat (running whenever you're at the controls).</summary>
+	public string Ignition { get; set; } = "auto";
+	/// <summary>What each model's power switches turned out to be worth (<see cref="Dashes.Ignition"/>).</summary>
+	public Dictionary<string, string> Switches { get; set; } = new();
 	/// <summary>Top speed seen (m/s) by vehicle model and mode.</summary>
 	public Dictionary<string, double> TopSpeeds { get; set; } = new();
 	// The standalone window.
@@ -86,6 +90,8 @@ public sealed class DashSettings
 		(Sound, Volume, Turbo, Outside, Fps, Size, Edge) = (n.Sound, n.Volume, n.Turbo, n.Outside, n.Fps, n.Size, n.Edge);
 		HotkeysOn = true;
 		Hotkeys.Clear();
+		Ignition = n.Ignition;
+		Switches.Clear();
 	}
 
 	private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -116,7 +122,7 @@ public sealed class DashSettings
 	{
 		double In(double v, double lo, double hi, double or) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : or;
 		Setups ??= new();
-		TopSpeeds ??= new();
+		TopSpeeds ??= new(); Switches ??= new();
 		Hotkeys ??= new();
 		foreach (DashSetup s in Setups.Values) { s.Gauges ??= Array.Empty<string>(); s.Lamps ??= new(); }
 		Dim = In(Dim, .15, 1, .9);

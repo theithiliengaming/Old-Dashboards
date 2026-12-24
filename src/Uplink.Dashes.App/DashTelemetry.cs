@@ -61,7 +61,7 @@ public sealed class DashTelemetry
 		DashReadings r = Read(_fields());
 		// Away from a planet there's no up or down, whatever the camera says.
 		if (r.NearPlanet && Attitude?.Invoke() is var (pitch, bank)) r = r with { Pitch = pitch, Bank = bank };
-		_said = _words() + $". {(now.Vehicle.Name.Length > 0 ? now.Vehicle.Name : "Vehicle")}: {r.Speed:0} m/s, power {(r.Power ? "on" : "off")}, engines {(r.Engines ? "on" : "off")}.";
+		_said = _words() + $". {(now.Vehicle.Name.Length > 0 ? now.Vehicle.Name : "Vehicle")}: {r.Speed:0} m/s.";
 		return new DashFeed(r, null, _said);
 	}
 

@@ -127,6 +127,13 @@ public sealed class DashSession : IDisposable
 			// No signal: the engine winds down and the needles fall, rather than holding the last frame.
 			if (f.Message != null) { if (since >= .05) { _lastFrame = now; Engine.Read(DashReadings.None, since); } }
 			else if (f.Readings != null) { _lastFrame = now; Engine.Read(f.Readings, since); }
+			// The game sends nothing about a vehicle you've left, so say how it was.
+			if (f.Message == "NO VEHICLE" && Engine.Ignition.LeftRunning is bool ran)
+			{
+				Engine.Message = ran ? "LEFT ON" : "LEFT OFF";
+				Status += ran ? " You left the last one running." : " You left the last one switched off.";
+			}
+			else if (f.Message == null && Engine.Ignition.Why.Length > 0) Status += " " + Engine.Ignition.Why;
 		}
 		if (Engine.Step(dt)) foreach (DashView v in _views) v.InvalidateVisual();
 		Sound();
