@@ -94,6 +94,8 @@ public sealed record LampSpec
 	public string Text { get; init; } = "";
 	public string Color { get; init; } = "#ffa31a";
 	public string Source { get; init; } = "off";
+	/// <summary>Flashes all through a quantum jump, whatever else it shows.</summary>
+	public bool FlashInJump { get; init; }
 	public double X { get; init; }
 	public double Y { get; init; }
 	public double Size { get; init; } = 1;

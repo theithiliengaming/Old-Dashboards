@@ -101,6 +101,7 @@ public static class DashSources
 		new("radr", "Radar fault", "RADAR", r => Warn(r, "radr")),
 		new("qdrv", "Quantum drive fault", "QDRV", r => Warn(r, "qdrv")),
 		new("qalign", "Quantum aligning or traveling", "QTM", r => r.Quantum == 3 ? 2 : If(r.Quantum == 4)),
+		new("overdrive", "Overdrive: flashes in a quantum jump", "QTM|DRIVE", r => r.Traveling ? 2 : 0),
 		new("boostLow", "Boost nearly empty", "BOOST|LOW", r => r.Power && !r.Ground && r.Boost < .2 ? 2 : 0),
 		new("hullLow", "Hull below half", "HULL|LOW", r => If(r.Hull < .5)),
 		new("door", "Doors open", "DOOR", r => If(r.DoorsOpen))

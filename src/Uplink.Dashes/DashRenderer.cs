@@ -201,7 +201,7 @@ public sealed class DashRenderer
 		if (e.Note.Length > 0 && d.Note.W > 0) c.Fill(DashFont.Dial.Text(e.Note, d.Note.X, d.Note.Y, .31), DashBrush.Solid(0xFFFFA31A));
 		foreach (LampSpec l in d.Lamps) Lamp(c, e, l, cabin, sx, sy);
 		foreach (ControlSpec k in d.Controls) Control(c, e, k, cabin, lit, back, sx, sy);
-		for (int i = 0; i < d.Small.Count; i++) { SmallSpec s = d.Small[i]; Needle(c, d, s.X, s.Y, s.R * .9, .095 * s.R / 3.44, .6 * s.R / 3.44, DashEngine.Angle(s, e.SmallNeedles[i].At), cabin, lit, sx, sy, back); }
+		for (int i = 0; i < d.Small.Count; i++) { SmallSpec s = d.Small[i]; Needle(c, d, s.X, s.Y, s.R * .9, .095 * s.R / 3.44, .6 * s.R / 3.44, DashEngine.Angle(s, e.SmallNeedles[i].At) + e.SmallNeedles[i].Shiver, cabin, lit, sx, sy, back); }
 		Needle(c, d, d.Speed.X, d.Speed.Y, d.Speed.R * .906, .13, .78 * d.Speed.R / 4.25, DashEngine.Angle(d.Speed, e.SpeedNeedle.At) + e.SpeedNeedle.Shiver, cabin, lit, sx, sy, back);
 		if (d.Dial.R > 0) Needle(c, d, d.Dial.X, d.Dial.Y, d.Dial.R * .908, .12, .66 * d.Dial.R / 3.25, DashEngine.Angle(d.Dial, e.DialNeedle.At) + e.DialNeedle.Shiver, cabin, lit, sx, sy, back);
 	}

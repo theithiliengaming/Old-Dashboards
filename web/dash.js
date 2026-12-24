@@ -3,7 +3,7 @@
 const COLORS={green:['Factory green','#0fd890'],ice:['Ice blue','#4fc3ff'],white:['White','#f2f5ff'],red:['Red','#ff3b30'],amber:['Amber','#ffab2e'],purple:['Purple','#b07bff']};
 const LCD=['Odometer','Trip','Speed','Height over ground','Heading','Quantum time left','Countermeasures','Quantum distance left'];
 const LAMPS=[ // id, name, colour, default source
-  ['belt','Safety belt','#ff3a2c','prox'],['check','Check engine','#ffa31a','thr'],['abs','Antilock brakes','#ffa31a','gsafe'],['brake','Brake','#ff3a2c','gear'],
+  ['belt','Safety belt','#ff3a2c','prox'],['check','Check engine','#ffa31a','thr'],['over','Overdrive','#ffa31a','overdrive'],['abs','Antilock brakes','#ffa31a','gsafe'],['brake','Brake','#ff3a2c','gear'],
   ['batt','Charging system','#ff3a2c','pwr'],['beam','High beam','#3f86ff','lights'],['lturn','Left turn signal','#35f06a','left'],['spare','Left column, middle','#ff3a2c','misl'],
   ['airbag','Airbag','#ff3a2c','hit'],['low','Low range','#ffa31a','scm'],['four','4x4','#ffa31a','decoup'],['rturn','Right turn signal','#35f06a','right']];
 const SLOTS=['Top left','Top right','Bottom left','Bottom right'];
@@ -72,7 +72,7 @@ const mph=()=>C.units==='mph'||(C.units==='auto'&&S.ground);
 // ---- speedometer scale: fitted to the ship. The game sends no top speed, so it is learned per ship and mode (m/s). ----
 const STEPS=[5,10,15,20,25,30,40,50,60,75,100,120,150,200,250,300,400,500,750,1000], fitStep=v=>STEPS.find(q=>q*9>=v)||1000;
 const dialS={step:10,unit:'M/S',key:''}; let topKey='',over=0,held=0,heldAt=0;
-const lightDial=()=>S.qt===4&&C.quantum==='light', pegged=()=>S.qt===4&&C.quantum==='peg';
+const lightDial=()=>S.qt===4&&C.quantum==='light', pegged=()=>S.qt===4&&C.quantum==='peg', jumpHigh=k=>pegged()&&S.seated&&S.power&&/^(oil|volt|temp)/.test(k);   // in a jump oil, volts and temperature go hard over; fuel stays true
 function rescale(dt){
   const u=mph()?2.236936:1, key=S.seated?`${S.ship||'?'}|${S.ground?'G':S.mode===1?'NAV':'SCM'}`:topKey, sp=S.speed||0, jump=S.qt===4||S.qt===5;
   const base=/G$/.test(key)?40:/NAV$/.test(key)?1350:270;            // scale used until this ship's top speed is known
@@ -131,7 +131,7 @@ function icon(x,k,cx,cy,u,col,col2='#ff7a2a'){ // u = half-height in px
     check(){t('CHECK',34,-22);t('ENGINE',34,24)}, brake(){t('BRAKE',32,-34);ci(0,16,22);x.lineWidth=7;l(0,5,0,18);ci(0,27,3,1);x.beginPath();x.arc(0,16,34,2.4,3.9);x.stroke();x.beginPath();x.arc(0,16,34,-.75,.75);x.stroke()},
     abs(){ci(0,0,36);x.beginPath();x.arc(0,0,50,2.4,3.9);x.stroke();x.beginPath();x.arc(0,0,50,-.75,.75);x.stroke();t('ABS',22,1)},
     lturn(){x.beginPath();x.moveTo(-52,0);x.lineTo(-4,-40);x.lineTo(-4,-17);x.lineTo(46,-17);x.lineTo(46,17);x.lineTo(-4,17);x.lineTo(-4,40);x.fill()}, rturn(){x.scale(-1,1);I.lturn()},
-    airbag(){t('AIR',36,-22);t('BAG',36,22)}, low(){t('LOW',34,-22);t('RANGE',34,22)}, four(){t('4x4',52)}, spare(){t(C.lamps.spare==='misl'?'MSL':'AUX',44)},
+    airbag(){t('AIR',36,-22);t('BAG',36,22)}, over(){t('OVER',34,-22);t('DRIVE',34,22)}, low(){t('LOW',34,-22);t('RANGE',34,22)}, four(){t('4x4',52)}, spare(){t(C.lamps.spare==='misl'?'MSL':'AUX',44)},
   }; I[k]();x.restore();
 }
 function printFace(){
@@ -192,7 +192,7 @@ function lamp(id,x,y,z,s,wide){const c=canvas(256,160);const t=tex(c);const m=ne
   lamps[id]={m,h,c,t,col:new THREE.Color(LAMPS.find(l=>l[0]===id)[2]),b:0};lamps[id].ink=lamps[id].col.clone().lerp(new THREE.Color('#fff'),wide?.8:.12);drawLamp(id)}
 function shipLabel(x,s){const p=s.split('|'),h=Math.min(p.length>1?66:80,...p.map(w=>{x.font='600 80px Barlow,sans-serif';return 80*236/x.measureText(w).width}));x.font=`600 ${h}px Barlow,sans-serif`;x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';p.forEach((w,i)=>x.fillText(w,128,82+(i-(p.length-1)/2)*h*1.02))}
 function drawLamp(id){const l=lamps[id],x=l.c.getContext('2d');x.clearRect(0,0,256,160);if(C.labels==='ship')shipLabel(x,L[C.lamps[id]].s);else icon(x,id,128,80,60,'#fff');l.t.needsUpdate=true}
-const LP=[['beam',9.95,-4.8,1.1],['batt',12.05,-4.8,1.1],['brake',14.15,-4.8,1.3],['abs',16.3,-4.8,1.2],['check',17.3,-2.7,1.2],['belt',17.5,4.6,1.15]];
+const LP=[['beam',9.95,-4.8,1.1],['batt',12.05,-4.8,1.1],['brake',14.15,-4.8,1.3],['abs',16.3,-4.8,1.2],['check',17.3,-2.7,1.2],['over',8.5,-2.7,1.2],['belt',17.5,4.6,1.15]];
 const lens=new THREE.MeshStandardMaterial({color:'#24282a',roughness:.2});
 const lensM={};
 function buildLamps(){for(const [id,x,y,s] of LP)lamp(id,x,y,.09,s);
@@ -242,13 +242,14 @@ function step(dt,now){
   const sp=(S.speed||0)*(mph()?2.236936:1),steps=[1,10,20];let i=steps.indexOf(range);if(C.scale==='step'){while(i<2&&sp>90*steps[i])i++;while(i>0&&sp<90*steps[i-1]*.85)i--}else i=0;range=steps[i];
   drawRng(S.qt===4?'QUANTUM':range>1?'SPEED x'+range:'');
   const live=k=>S.seated&&S.power||k.man;
-  const goals=[...C.g.map(k=>live(G[k])?G[k].v():-.03),!S.seated?0:pegged()?1.02:lightDial()?S.speed/299792458/.9:sp/(dialS.step*9*range),live(T[C.t])||(test>0&&C.t==='rpm')?T[C.t].v()/T[C.t].max:0];
+  const goals=[...C.g.map(k=>live(G[k])?jumpHigh(k)?1.02:G[k].v():-.03),!S.seated?0:pegged()?1.02:lightDial()?S.speed/299792458/.9:sp/(dialS.step*9*range),live(T[C.t])||(test>0&&C.t==='rpm')?T[C.t].v()/T[C.t].max:0];
   [...N,nS,nT].forEach((n,j)=>{let g=clamp(goals[j]||0,-.06,1.06);const e=g-n.a;if(Math.abs(e)>1e-4||Math.abs(n.v)>1e-3){const h=dt/2;for(let q=0;q<2;q++){n.v+=((g-n.a)*n.k-n.v*n.c)*h;n.a+=n.v*h}n.set(n.ang(n.a));dirty=true}});
   // quantum: needles hard against the top, shivering
+  if(pegged()&&!CALM)N.forEach((n,j)=>{if(jumpHigh(C.g[j])&&n.a>.95){const T=now/1000;n.set(n.ang(n.a)+(Math.abs(Math.sin(T*(43+j*5))*.6+Math.sin(T*(71-j*4)+1)*.4)-.4)*1.8);dirty=true}});
   if(pegged()&&!CALM){const T=now/1000,f=(a,b)=>Math.abs(Math.sin(T*a)*.6+Math.sin(T*b+1)*.4);if(nS.a>.97){nS.set(nS.ang(1.02)+f(41,67)*3.2);dirty=true}if(C.t==='rpm'&&nT.a>.9){nT.set(nT.ang(nT.a)+(f(47,73)-.4)*4);dirty=true}}
   // lamps
   testT=Math.max(0,testT-dt);const flash=now%760<400;
-  for(const [id] of LAMPS){const l=lamps[id];const v=+L[C.lamps[id]].v()||0,on=testT>0&&C.lamps[id]!=='off'?1:S.seated?(v===2?+flash:v):0;const e=on-l.b;if(Math.abs(e)>.01){l.b+=e*clamp(dt/.06);dirty=true}else l.b=on;
+  for(const [id] of LAMPS){const l=lamps[id];const v=id==='check'&&S.qt===4&&C.lamps[id]!=='off'?2:+L[C.lamps[id]].v()||0,on=testT>0&&C.lamps[id]!=='off'?1:S.seated?(v===2?+flash:v):0;const e=on-l.b;if(Math.abs(e)>.01){l.b+=e*clamp(dt/.06);dirty=true}else l.b=on;
     l.m.color.setRGB(.1,.105,.11).multiplyScalar(.35+C.cabin).lerp(l.ink,l.b);l.h.color.copy(l.col);l.h.opacity=l.b*.36;const g=lensM[id];if(g){g.emissive.copy(l.col);g.emissiveIntensity=l.b*.16}}
   // buttons
   for(const [k,g] of [['trip',kReset],['sel',kSel]]){press[k]=Math.max(0,(press[k]||0)-dt);const z=g.z0-(press[k]?.35:0);if(g.position.z!==z){g.position.z=z;dirty=true}}

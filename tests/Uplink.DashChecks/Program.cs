@@ -167,6 +167,25 @@ Check(DashSettings.Load(file).Volume == .8, "a broken file gives the defaults");
 
 Check(library.Find(null).Id == DashLibrary.First && library.Find("gone").Id == DashLibrary.First, "a new player starts on the pickup");
 
+// ---- a quantum jump ----
+foreach (DashDefinition d in library.All)
+{
+	var j = new DashEngine(d, new DashSettings()) { Calm = true };
+	DashReadings fly = new() { Seated = true, Ship = "J", Power = true, Engines = true, Mode = 1, Speed = 300, Hydrogen = .5, HasShield = true, Shield = .2, Hull = .3, Quantum = 2 };
+	(bool Over, bool Check, bool Dark) Watch(DashReadings r, double seconds)
+	{
+		bool over = false, check = false, dark = false;
+		for (double t = 0; t < seconds; t += .02) { j.Read(r, .02); j.Step(.02); if (t < seconds - 1.6) continue; over |= j.LampGlow["overdrive"] > .9; check |= j.LampGlow["check"] > .9; dark |= j.LampGlow["overdrive"] < .1 && j.LampGlow["check"] < .1; }
+		return (over, check, dark);
+	}
+	Check(Watch(fly, 6) is { Over: false, Check: false } && j.SmallNeedles[0].At < .6, d.Id + ": quiet before the jump");
+	Check(Watch(fly with { Quantum = 4, Speed = 2e8 }, 6) is { Over: true, Check: true, Dark: true }, d.Id + ": overdrive and check engine flash in a jump");
+	Check(j.SmallNeedles.Take(3).All(n => n.At > .97) && Math.Abs(j.SmallNeedles[3].At - .5) < .03, d.Id + ": oil, volts and temperature pin high, fuel stays true");
+	Check(Watch(fly with { Quantum = 5 }, 8) is { Over: false, Check: false } && j.SmallNeedles[0].At < .6, d.Id + ": and all settles after it");
+	j.Settings.Quantum = "light"; Watch(fly with { Quantum = 4, Speed = 2e8 }, 6);
+	Check(j.SmallNeedles[0].At < .9, d.Id + ": with light speed numbers the gauges stay true");
+}
+
 // ---- hotkeys ----
 {
 	Check(DashKeys.Actions.All(a => DashKeys.Parse(a.Usual, out _) is { Key: not 0 } k && k.Text == a.Usual) && DashKeys.Actions.Select(a => a.Usual).Distinct().Count() == DashKeys.Actions.Count, "every hotkey is a good one, and no two are the same");

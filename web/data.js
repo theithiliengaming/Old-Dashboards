@@ -128,6 +128,7 @@ const L={
   radr:{s:'RADAR',n:'Radar fault',v:()=>ann('radr')},
   qdrv:{s:'QDRV',n:'Quantum drive fault',v:()=>ann('qdrv')},
   qalign:{s:'QTM',n:'Quantum aligning or traveling',v:()=>S.qt===3?2:S.qt===4?1:0},
+  overdrive:{s:'QTM|DRIVE',n:'Overdrive: flashes in a quantum jump',v:()=>S.qt===4?2:0},
   boostLow:{s:'BOOST|LOW',n:'Boost nearly empty',v:()=>S.power&&!S.ground&&S.boost<.2?2:0},
   hullLow:{s:'HULL|LOW',n:'Hull below half',v:()=>S.hull<.5?1:0},
   door:{s:'DOOR',n:'Doors open',v:()=>S.doors?.open_state===1},

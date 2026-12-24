@@ -279,7 +279,11 @@ public sealed class DashEngine
 		for (int s = 0; s < SmallNeedles.Count; s++)
 		{
 			GaugeSource g = Gauge(s);
-			moved |= SmallNeedles[s].Step(live || g.Player ? Safe(g.Value(this)) : -.03, dt);
+			// In a jump oil, volts and temperature go hard over to high. Fuel and the ship's own gauges stay honest.
+			bool high = Pinned && live && (g.Id.StartsWith("oil", StringComparison.Ordinal) || g.Id.StartsWith("volt", StringComparison.Ordinal) || g.Id.StartsWith("temp", StringComparison.Ordinal));
+			moved |= SmallNeedles[s].Step(high ? 1.02 : live || g.Player ? Safe(g.Value(this)) : -.03, dt);
+			double tremble = high && !Calm && SmallNeedles[s].At > .95 ? (Shake(43 + s * 5, 71 - s * 4) - .4) * 1.8 : 0;
+			if (tremble != SmallNeedles[s].Shiver) { SmallNeedles[s].Shiver = tremble; moved = true; }
 		}
 		DialSource d = Dial;
 		moved |= DialNeedle.Step(live || d.Player || (Testing && d.Id == "rpm") ? Safe(d.Value(this) / d.Max) : 0, dt);
@@ -300,7 +304,7 @@ public sealed class DashEngine
 		foreach (LampSpec l in Dash.Lamps)
 		{
 			string source = LampSourceOf(l);
-			int state = _bulbCheck > 0 && source != "off" ? 1 : Now.Seated ? DashSources.Lamp(source).Value(Now) : 0;
+			int state = _bulbCheck > 0 && source != "off" ? 1 : !Now.Seated ? 0 : l.FlashInJump && Now.Traveling && source != "off" ? 2 : DashSources.Lamp(source).Value(Now);
 			double goal = state == 2 ? flash ? 1 : 0 : state, glow = LampGlow.GetValueOrDefault(l.Id);
 			if (glow == goal) continue;
 			LampGlow[l.Id] = Math.Abs(goal - glow) < .01 ? goal : glow + (goal - glow) * Math.Min(1, dt / .06);

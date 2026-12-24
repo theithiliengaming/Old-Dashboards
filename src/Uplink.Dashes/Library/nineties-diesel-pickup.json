@@ -23,7 +23,8 @@
   "selector": { "x": 0, "y": -4.85, "w": 6.6, "h": 0.95 },
   "lamps": [
     { "id": "belt", "name": "Safety Belt", "icon": "belt", "color": "#ff3a2c", "source": "prox", "x": 17.5, "y": 4.6, "size": 1.15 },
-    { "id": "check", "name": "Check Engine", "text": "CHECK|ENGINE", "color": "#ffa31a", "source": "thr", "x": 17.3, "y": -2.7, "size": 1.2 },
+    { "id": "check", "name": "Check Engine", "text": "CHECK|ENGINE", "color": "#ffa31a", "source": "thr", "x": 17.3, "y": -2.7, "size": 1.2, "flashInJump": true },
+    { "id": "overdrive", "name": "Overdrive", "text": "OVER|DRIVE", "color": "#ffa31a", "source": "overdrive", "x": 8.5, "y": -2.7, "size": 1.2 },
     { "id": "beam", "name": "High Beam", "icon": "beam", "color": "#3f86ff", "source": "lights", "x": 9.95, "y": -4.8, "size": 1.1 },
     { "id": "batt", "name": "Charging System", "icon": "volt", "color": "#ff3a2c", "source": "pwr", "x": 12.05, "y": -4.8, "size": 1.1 },
     { "id": "brake", "name": "Brake", "icon": "brake", "color": "#ff3a2c", "source": "gear", "x": 14.15, "y": -4.8, "size": 1.3 },
