@@ -186,6 +186,24 @@ foreach (DashDefinition d in library.All)
 	Check(j.SmallNeedles[0].At < .9, d.Id + ": with light speed numbers the gauges stay true");
 }
 
+// ---- the sample gives way to the game ----
+{
+	var demo = new DashDemo();
+	bool Run(bool live, double seconds) { bool back = false; for (double t = 0; t < seconds; t += .1) back |= demo.GiveWay(live, .1); return back; }
+	Check(!Run(false, 300), "the sample runs on with no game");
+	Check(!Run(true, 15) && Run(true, 10), "with a vehicle in the game it plays 20 seconds, then gives way");
+	Run(true, 15); demo.Begin();
+	Check(!Run(true, 15), "asked for again, it gets its full time");
+	var e = new DashEngine(library.Find("nineties-diesel-pickup"), new DashSettings()) { Sample = true };
+	e.Step(.02);
+	Check(e.Note == "SAMPLE DRIVE", "the dash says it's a sample");
+	// Back on the game: the needle goes to the game's own speed.
+	e.Sample = false;
+	for (int i = 0; i < 100; i++) { e.Read(new DashReadings { Seated = true, Ship = "T", Mode = 2, Power = true, Engines = true, Speed = 135 }, .05); for (int k = 0; k < 3; k++) e.Step(.05 / 3); }
+	Near(e.SpeedNeedle.At * e.SpeedStep * 9, 135, .5, "and the speedometer reads the game's speed");
+	Check(e.Note == "", "with no sample note");
+}
+
 // ---- the horizon and the G ball ----
 {
 	const double G = 9.80665;

@@ -7,6 +7,15 @@ namespace Uplink.Dashes;
 /// <summary>A made-up drive and flight, so a dash can be seen working without the game. Clearly labelled as sample data wherever it shows.</summary>
 public sealed class DashDemo
 {
+	/// <summary>With the game sending a vehicle, the sample plays this long and then hands back to it.</summary>
+	public const double GiveWayAfter = 20;
+	private double _given;
+
+	/// <summary>True when it's time to go back to the game. Call each frame the sample shows.</summary>
+	public bool GiveWay(bool gameLive, double dt) { _given = gameLive ? _given + dt : 0; if (_given < GiveWayAfter) return false; _given = 0; return true; }
+	/// <summary>The player asked for the sample (again): it gets its full time.</summary>
+	public void Begin() => _given = 0;
+
 	public static readonly IReadOnlyList<(string Name, double Seconds)> Parts = new (string, double)[]
 	{
 		("Rover", 26), ("Cold Start", 9), ("Takeoff", 11), ("SCM", 13), ("Combat", 22), ("NAV", 15), ("Quantum", 19), ("Landing", 22)

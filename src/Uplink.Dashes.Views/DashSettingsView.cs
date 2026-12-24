@@ -134,7 +134,7 @@ public sealed class DashSettingsView : UserControl
 		Switch("Show Sample Data Instead of the Game", () => _s.Demo, v => _s.Demo = v);
 		Buttons(DashDemo.Parts.Select((p, i) => (p.Name, (Action)(() => _s.Jump(i)))).ToArray());
 		TextBlock status = Note("");
-		Note("Telemetry is read and shown on this PC only and is never uploaded. RPM is always simulated: the game doesn't send it.");
+		Note("While the game is sending a vehicle, the sample is a 20-second preview, then the dash goes back to the game. Telemetry is read and shown on this PC only and is never uploaded. RPM is always simulated: the game doesn't send it.");
 		_live = () => { level.Value = _s.SoundLevel; say.Text = _s.SoundStatus; from.Text = _s.Recorded ? "Playing your own recordings." : "Playing the built-in engine, made without any recordings."; status.Text = _s.Status; test.Content = _s.Engine.Testing ? "Stop the Test" : "Test the Sound"; };
 	}
 

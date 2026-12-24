@@ -38,7 +38,8 @@ public sealed class DashSession : IDisposable
 	public DashEngine Engine { get; }
 	public DashRenderer Renderer { get; } = new();
 	/// <summary>Showing the made-up drive instead of the game.</summary>
-	public bool Demo { get; set; }
+	public bool Demo { get => _isDemo; set { _isDemo = value; _demo.Begin(); } }
+	private bool _isDemo, _gameLive;
 	public string Status { get; private set; } = "";
 	/// <summary>Something the settings page shows has changed (from the dash's own knobs, or a new dash).</summary>
 	public event Action? Changed;
@@ -107,9 +108,14 @@ public sealed class DashSession : IDisposable
 		long now = Stopwatch.GetTimestamp();
 		double dt = (now - _last) / (double)Stopwatch.Frequency, since = (now - _lastFrame) / (double)Stopwatch.Frequency;
 		_last = now;
+		Engine.Sample = Demo;
 		if (Demo)
 		{
-			Status = "Sample drive, not the game";
+			// The game is still listened to: once it sends a vehicle, the sample is only a short preview.
+			DashFeed real = _feed();
+			_gameLive = real.Message == null;
+			if (_demo.GiveWay(_gameLive, dt)) { Demo = false; Apply(); return; }
+			Status = _gameLive ? "Sample drive. It goes back to the game by itself." : "Sample drive, not the game";
 			Engine.Message = null;
 			if (since >= .05) { _lastFrame = now; Engine.Read(_demo.Next(Math.Min(since, .2)), since); }
 		}

@@ -151,6 +151,8 @@ public sealed class DashEngine
 	public Dictionary<string, double> Pressed { get; } = new();
 	/// <summary>Something changed since the last <see cref="Step"/>, so it needs drawing.</summary>
 	public bool Changed { get; private set; } = true;
+	/// <summary>Showing made-up data, so the dash says so.</summary>
+	public bool Sample { get; set; }
 	/// <summary>Leave the shivering out (the player asked for less motion).</summary>
 	public bool Calm { get; set; }
 
@@ -291,7 +293,7 @@ public sealed class DashEngine
 			while (i > 0 && v < 10 * Numbers * ranges[i - 1] * .85) i--;
 		}
 		_range = ranges[i];
-		Note = Now.Traveling ? "QUANTUM" : _range > 1 ? "SPEED x" + _range : "";
+		Note = Sample ? "SAMPLE DRIVE" : Now.Traveling ? "QUANTUM" : _range > 1 ? "SPEED x" + _range : "";
 		Selector = !Now.Seated || !Now.Power || Now.Landed ? 0 : Now.Traveling ? 3 : Now.Speed < .5 ? 2 : Now.Ground ? !Settings.ShipNames && Sim.Slope > .08 && Sim.Gear < 3 ? 6 - Sim.Gear : 3 : Now.Vtol == 3 ? 5 : Now.Mode == 1 ? 3 : 4;
 
 		bool live = Now.Seated && Now.Power;
