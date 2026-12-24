@@ -43,7 +43,7 @@
     { "does": "dim", "label": "DIMMER", "labelY": -5.7, "x": -21.4, "y": -3.95, "r": 1.18, "knob": true }
   ],
   "engine": {
-    "sound": "V8 Turbo Diesel", "cylinders": 8, "clatter": 1, "turbo": 1, "lope": 1,
+    "sound": "V8 Turbo Diesel", "crank": 1.6, "cylinders": 8, "clatter": 1, "turbo": 1, "lope": 1,
     "idle": 720, "limit": 4120, "yellow": 3200, "redline": 3650,
     "max": 4.3, "step": 1, "minor": 0.25, "lines": ["x 1000", "TURBO DIESEL"],
     "mix": {

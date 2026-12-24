@@ -149,6 +149,8 @@ public sealed record ControlSpec { public string Does { get; init; } = ""; publi
 public sealed record EngineSpec
 {
 	/// <summary>Turns a minute.</summary>
+	/// <summary>Seconds the starter turns it over before it catches; 0 starts at once.</summary>
+	public double Crank { get; init; } = 1;
 	public double Idle { get; init; } = 720;
 	/// <summary>Where the needle pins in quantum.</summary>
 	public double Limit { get; init; } = 4120;

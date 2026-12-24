@@ -17,6 +17,12 @@ public sealed class EngineSim
 	public double Load { get; private set; }
 	/// <summary>Gear of the automatic in a ground vehicle, 1 up.</summary>
 	public int Gear { get; private set; } = 1;
+	/// <summary>The starter is turning it over; it hasn't caught yet.</summary>
+	public bool Cranking { get; private set; }
+	/// <summary>Start with the starter motor, or just start.</summary>
+	public bool WithStarter { get; set; } = true;
+	private double _crank, _flare, _turn;
+	private bool _ran;
 	/// <summary>Sine of the angle being driven, + uphill, from the climb rate and speed.</summary>
 	public double Slope { get; private set; }
 	private bool _dropping;
@@ -57,8 +63,14 @@ public sealed class EngineSim
 			load = 0;
 		}
 		if (r.Traveling && run) rpm = e.Limit;                                      // pinned in the red
+		// From standstill the starter turns it over, then it catches, flares and settles. Already on the move, it was running.
+		if (run && !_ran) (_crank, _flare, _turn) = WithStarter && Rpm < e.Idle * .4 && r.Speed < 2 && !r.Traveling ? (e.Crank, .55, 0) : (0, 0, 0);
+		_ran = run;
+		Cranking = run && _crank > 0;
+		if (Cranking) { _crank -= dt; load = 0; _turn += dt; rpm = Turning(e, _turn); }
+		else if (run && _flare > 0) { _flare -= dt; rpm = Math.Max(rpm, e.Idle * 1.5); }
 		Load = run ? r.Traveling ? 1 : load : 0;
-		Rpm = Ease(Rpm, Math.Clamp(rpm, 0, e.Limit * 1.02), r.Ground && _sinceShift < .5 ? .16 : .3, dt);              // shifts are quick
+		Rpm = Ease(Rpm, Math.Clamp(rpm, 0, e.Limit * 1.02), Cranking ? .06 : _flare > 0 ? .12 : r.Ground && _sinceShift < .5 ? .16 : .3, dt);              // shifts are quick
 		Oil = Ease(Oil, run ? .34 + Rpm / e.Limit * .41 : 0, .6, dt);
 		Volt = Ease(Volt, on ? (run ? .6 : .42) - load * .06 : 0, .6, dt);
 		bool hot = r.Warnings.TryGetValue("cool", out int c) && c > 2;
@@ -89,15 +101,25 @@ public sealed class EngineSim
 		return Math.Max(Gear == 1 ? _pull * .7 : 0, Revs(Gear) + _pull * .22 - .72);
 	}
 
-	/// <summary>Seconds the sound test runs: idle, rev up, hold, let off, blip, idle.</summary>
-	public const double TestSeconds = 9.5;
+	/// <summary>Revs on the starter: slow, with a nod at each compression.</summary>
+	private static double Turning(EngineSpec e, double t) => e.Idle * (.24 + .025 * Math.Sin(t * 31));
+
+	/// <summary>Seconds the sound test runs: the starter, idle, rev up, hold, let off, blip, idle.</summary>
+	public const double TestSeconds = DriveSeconds + 2;
+	private const double DriveSeconds = 9.5;
 	// Seconds, revs (0 idle to 1 limit), load.
-	private static readonly (double T, double Revs, double Load)[] TestRun = { (0, 0, .05), (2, 0, .05), (3.8, .78, 1), (4.8, .81, .9), (6.4, .03, .05), (6.9, .01, .05), (7.4, .52, 1), (8.3, .01, .05), (TestSeconds, 0, .05) };
+	private static readonly (double T, double Revs, double Load)[] TestRun = { (0, 0, .05), (2, 0, .05), (3.8, .78, 1), (4.8, .81, .9), (6.4, .03, .05), (6.9, .01, .05), (7.4, .52, 1), (8.3, .01, .05), (DriveSeconds, 0, .05) };
 
 	/// <summary>Puts the engine where the sound test has it at <paramref name="t"/> seconds; needs no vehicle.</summary>
 	public void RunTest(double t, EngineSpec e)
 	{
-		if (t >= TestSeconds) { Rpm = Load = 0; return; }
+		Cranking = false;
+		if (t >= TestSeconds) { Rpm = Load = 0; _ran = false; return; }
+		(_ran, _crank, _flare) = (true, 0, 0);
+		double start = Math.Min(e.Crank, 1.6);
+		if (t < start) { Cranking = true; Rpm = Turning(e, t); Load = 0; return; }
+		if (t < 2) { double k = (t - start) / (2 - start); Rpm = k < .3 ? e.Idle * (.24 + 1.26 * k / .3) : e.Idle * (1.5 - .5 * (k - .3) / .7); Load = k < .3 ? .4 : .05; return; }
+		t -= 2;
 		int i = 0;
 		while (i < TestRun.Length - 2 && t > TestRun[i + 1].T) i++;
 		var (a, b) = (TestRun[i], TestRun[i + 1]);
@@ -246,6 +268,7 @@ public sealed class DashEngine
 		Now = r = Ignition.Settle(r, Settings, Math.Clamp(dt, 0, .5));
 		if (r.Power && !had) _bulbCheck = 2.2;                                      // every lamp lights when the key turns
 		dt = Math.Clamp(dt, 0, .5);
+		Sim.WithStarter = Settings.Starter;
 		Sim.Step(r, Dash.Engine, dt);
 		Motion.Read(r, dt);
 		if (r.Seated && !r.Traveling && r.Speed < 3e6) { Settings.Odometer += r.Speed * dt; Settings.Trip += r.Speed * dt; }

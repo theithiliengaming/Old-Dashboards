@@ -55,6 +55,6 @@
     {"does": "select", "x": 23.42, "y": 5, "r": 0.5},
     {"does": "trip", "x": 23.42, "y": -5, "r": 0.5}
   ],
-  "engine": {"sound": "Big-Block V8", "cylinders": 8, "clatter": 0.05, "turbo": 0, "lope": 0.85, "idle": 620, "limit": 5200, "yellow": 4400, "redline": 4800, "max": 8, "step": 1, "minor": 0.2, "title": "RPM/100", "print": 10, "lines": [], "gears": [8, 16, 28, 42]},
+  "engine": {"sound": "Big-Block V8", "crank": 1.1, "cylinders": 8, "clatter": 0.05, "turbo": 0, "lope": 0.85, "idle": 620, "limit": 5200, "yellow": 4400, "redline": 4800, "max": 8, "step": 1, "minor": 0.2, "title": "RPM/100", "print": 10, "lines": [], "gears": [8, 16, 28, 42]},
   "preset": "truck"
 }

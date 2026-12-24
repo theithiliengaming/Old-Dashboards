@@ -40,7 +40,7 @@
     { "does": "dim", "x": -18.4, "y": 5, "r": 0.6, "knob": true }
   ],
   "engine": {
-    "sound": "Straight Six", "cylinders": 6, "clatter": 0.12, "turbo": 0, "lope": 0.12,
+    "sound": "Straight Six", "crank": 0.8, "cylinders": 6, "clatter": 0.12, "turbo": 0, "lope": 0.12,
     "idle": 850, "limit": 7100, "yellow": 6000, "redline": 6500,
     "max": 8, "step": 1, "minor": 0.5, "lines": ["x 1000", "R/MIN"], "gears": [6, 11, 18, 27, 38]
   },

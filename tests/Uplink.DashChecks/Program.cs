@@ -301,6 +301,25 @@ foreach (DashDefinition d in library.All)
 	Check(SeatName.Drives("TMBL_Cyclone_SCItem_Seat_Driver_9") && SeatName.Drives("RSI_URSA_ROVER_SCITEM_SEAT_PILOT_7") && !SeatName.Drives("TMBL_Nova_SCItem_Seat_CoDriver_1") && !SeatName.Drives("TMBL_Cyclone_SCItem_Seat_Passenger_2"), "whose seat it is, from its name");
 }
 
+// ---- the starter ----
+{
+	EngineSpec spec = library.Find("nineties-diesel-pickup").Engine;
+	var on = new DashReadings { Seated = true, Power = true, Engines = true, Ground = true };
+	var motor = new EngineSim(); double cranked = 0, peak = 0; bool slow = true;
+	for (double t = 0; t < 6; t += .05) { motor.Step(on, spec, .05); if (motor.Cranking) { cranked += .05; slow &= motor.Rpm < spec.Idle * .35 && motor.Load == 0; } else peak = Math.Max(peak, motor.Rpm); }
+	Check(slow, "on the starter it turns slowly");
+	Near(cranked, spec.Crank, .11, "it cranks for as long as the dash says"); Check(peak > spec.Idle * 1.15, "catches with a flare"); Near(motor.Rpm, spec.Idle, 15, "and settles to idle");
+	for (double t = 0; t < 1; t += .05) motor.Step(on, spec, .05); Check(!motor.Cranking, "running, it doesn't crank again");
+	for (double t = 0; t < 3; t += .05) motor.Step(DashReadings.None, spec, .05); motor.Step(on, spec, .05); Check(motor.Cranking, "off and on again, it does");
+	var going = new EngineSim(); going.Step(on with { Speed = 15 }, spec, .05); Check(!going.Cranking, "already moving, it was running all along");
+	var quiet = new EngineSim { WithStarter = false }; quiet.Step(on, spec, .05); Check(!quiet.Cranking, "and not when switched off");
+
+	var voice = new EngineSound(spec); var l = new float[4410]; var r2 = new float[4410]; double Loud() { voice.Fill(l, r2); return Math.Sqrt(l.Average(x => (double)x * x)); }
+	voice.Set(spec.Idle * .24, 0, .8, .6, false, true); double top = 0; for (int i = 0; i < 12; i++) top = Math.Max(top, Loud());
+	Check(top is > .03 and < .6 && l.All(float.IsFinite), "the starter is heard: " + top.ToString("0.000"));
+	voice.Set(0, 0, .8, .6, false); for (int i = 0; i < 40; i++) top = Loud(); Check(top < .002, "and stops");
+}
+
 // ---- getting out ----
 {
 	var e = new DashEngine(library.Find("nineties-diesel-pickup"), new DashSettings());

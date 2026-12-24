@@ -42,6 +42,8 @@ public sealed class DashSettings
 	public bool SoundOffered { get; set; }
 	public double Volume { get; set; } = .8;
 	public double Turbo { get; set; } = .6;
+	/// <summary>The starter cranks it over when the engine starts.</summary>
+	public bool Starter { get; set; } = true;
 	/// <summary>Heard beside the vehicle rather than in the cab.</summary>
 	public bool Outside { get; set; }
 	/// <summary>Hotkeys that work while the game is in front.</summary>
@@ -102,6 +104,7 @@ public sealed class DashSettings
 		HotkeysOn = true;
 		Hotkeys.Clear();
 		(Pedals, ForwardKey, BackKey, ForwardStick, BackStick, RoverTop) = (n.Pedals, n.ForwardKey, n.BackKey, "", "", n.RoverTop);
+		Starter = true;
 		(Ignition, StayOn) = (n.Ignition, n.StayOn);
 		Switches.Clear();
 	}

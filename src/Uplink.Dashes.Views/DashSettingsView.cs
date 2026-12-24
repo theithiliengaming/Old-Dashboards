@@ -95,6 +95,7 @@ public sealed class DashSettingsView : UserControl
 		Pick("Speedometer Numbers", new[] { ("fit", "Fit each vehicle's top speed"), ("step", $"Always 0 to {e.Dash.Speed.Steps * 10}, with x10 and x20") }, () => c.Scale, v => c.Scale = v);
 		Note("The game doesn't send a top speed, so the dash learns it for each vehicle as you drive.");
 		Buttons(("Forget Learned Top Speeds", () => { e.ForgetTopSpeeds(); _s.Apply(); }));
+		Switch("Starter Cranks When the Engine Starts", () => c.Starter, v => c.Starter = v);
 		Pick("Engine Runs", new[] { ("auto", "When the vehicle is on"), ("seat", "Whenever you're at the controls") }, () => c.Ignition, v => c.Ignition = v);
 		Pick("When You Get Out", new[] { ("on", "Leave it running, if it was on"), ("off", "Turn the dash off") }, () => c.StayOn ? "on" : "off", v => c.StayOn = v == "on");
 		TextBlock ignition = Note("");

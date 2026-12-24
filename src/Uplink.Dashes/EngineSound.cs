@@ -150,12 +150,13 @@ public sealed class EngineSound
 	private readonly EngineBank? _bank;
 	private readonly EngineMix _mix;
 	private readonly EngineSynth _synth;
+	private readonly StarterSound _starter;
 	private volatile Target _to = new(0, 0, 0, .6, false);
 	private double _turbo = .6;
 	private bool _outside, _wasRunning;
 	private int _start = -1;
 
-	private sealed record Target(double Rpm, double Load, double Volume, double Turbo, bool Outside);
+	private sealed record Target(double Rpm, double Load, double Volume, double Turbo, bool Outside, bool Cranking = false);
 
 	/// <summary>The dash's own sound, or the player's: <paramref name="mix"/> from a sound.json, <paramref name="bank"/> from recordings.</summary>
 	public EngineSound(EngineSpec e, EngineBank? bank = null, EngineMix? mix = null)
@@ -164,16 +165,17 @@ public sealed class EngineSound
 		_mix = mix ?? EngineMix.For(e);
 		if (_bank != null) _mix = _mix.With(_bank);
 		_synth = new EngineSynth(_mix, _bank);
+		_starter = new StarterSound(e.Cylinders, e.Clatter);
 	}
 
 	public bool Recorded => _bank != null;
 	public string Name => _mix.Name;
 
 	/// <summary>What it should sound like now. Volume 0 is silence.</summary>
-	public void Set(double rpm, double load, double volume, double turbo, bool outside) => _to = new Target(rpm, load, volume, turbo, outside);
+	public void Set(double rpm, double load, double volume, double turbo, bool outside, bool cranking = false) => _to = new Target(rpm, load, volume, turbo, outside, cranking);
 
 	/// <summary>Faded right out?</summary>
-	public bool Silent => _to.Volume <= 0 && _synth.Loudness < 1e-4;
+	public bool Silent => _to.Volume <= 0 && _synth.Loudness < 1e-4 && !_starter.Sounding;
 
 	/// <summary>The next stretch, one side per ear.</summary>
 	public void Fill(Span<float> left, Span<float> right)
@@ -182,9 +184,9 @@ public sealed class EngineSound
 		if (g.Turbo != _turbo || g.Outside != _outside) { (_turbo, _outside) = (g.Turbo, g.Outside); _synth.Change(_mix.Heard(_turbo, _outside)); }
 		(_synth.Rpm, _synth.Load, _synth.Volume) = (g.Rpm, g.Load, g.Volume);
 		_synth.Process(left, right);
-		if (_bank is not { Start.Length: > 0 } b) return;
+		if (_bank is not { Start.Length: > 0 } b) { _starter.Mix(left, right, g.Cranking && g.Volume > 0, g.Volume, g.Outside); return; }
 		// A recorded start plays once as the engine catches, then hands over.
-		bool running = g.Rpm > _e.Idle * .3;
+		bool running = g.Cranking || g.Rpm > _e.Idle * .3;
 		if (running && !_wasRunning) _start = 0;
 		if (!running) _start = -1;
 		_wasRunning = running;
